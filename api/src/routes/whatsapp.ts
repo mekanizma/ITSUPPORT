@@ -12,19 +12,29 @@ import { env } from '../config/env.js';
 const router = Router();
 router.use(requireAuth, requireRole('admin'));
 
-const WA_URL = process.env.WHATSAPP_SERVICE_URL ?? 'http://localhost:3002';
+function whatsappBaseUrl() {
+  return env.WHATSAPP_SERVICE_URL || process.env.WHATSAPP_SERVICE_URL || 'http://whatsapp:3002';
+}
 
 async function waFetch(path: string, init?: RequestInit) {
-  const res = await fetch(`${WA_URL}${path}`, {
-    ...init,
-    headers: {
-      'Content-Type': 'application/json',
-      'x-internal-secret': env.WHATSAPP_INTERNAL_SECRET,
-      ...(init?.headers ?? {}),
-    },
-  });
-  const data = await res.json().catch(() => ({}));
-  return { status: res.status, data };
+  const base = whatsappBaseUrl().replace(/\/$/, '');
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 60_000);
+  try {
+    const res = await fetch(`${base}${path}`, {
+      ...init,
+      signal: controller.signal,
+      headers: {
+        'Content-Type': 'application/json',
+        'x-internal-secret': env.WHATSAPP_INTERNAL_SECRET,
+        ...(init?.headers ?? {}),
+      },
+    });
+    const data = await res.json().catch(() => ({}));
+    return { status: res.status, data };
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 router.get('/settings', async (_req, res) => {

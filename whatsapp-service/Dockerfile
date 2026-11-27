@@ -34,12 +34,15 @@ ENV PUPPETEER_SKIP_DOWNLOAD=true
 ENV PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium
 ENV WHATSAPP_SESSION_PATH=/app/session
 ENV WHATSAPP_HEADLESS=true
+# Chromium Docker'da shared memory / sandbox için
+ENV CHROMIUM_FLAGS="--no-sandbox --disable-dev-shm-usage"
 
 WORKDIR /app
 COPY package.json package-lock.json* ./
 RUN npm install --omit=dev
 COPY --from=build /app/dist ./dist
-RUN mkdir -p /app/session /app/uploads
+RUN mkdir -p /app/session /app/uploads \
+ && chmod -R 777 /app/session /app/uploads
 
 EXPOSE 3002
 CMD ["node", "dist/index.js"]

@@ -197,10 +197,12 @@ class WhatsappManager {
         }
       });
 
+    // Docker/Chromium ilk açılışta QR üretimi 30-40sn sürebilir.
+    const waitMs = Number(process.env.WHATSAPP_QR_WAIT_MS ?? 45_000);
     const startedAt = Date.now();
-    while (Date.now() - startedAt < 12_000) {
+    while (Date.now() - startedAt < waitMs) {
       if (this.qrDataUrl || this.status === 'baglandi' || this.lastError) break;
-      await new Promise((r) => setTimeout(r, 400));
+      await new Promise((r) => setTimeout(r, 500));
     }
 
     return this.getState();
@@ -213,10 +215,16 @@ class WhatsappManager {
     // Not: headless/minimize Windows'ta WhatsApp Web'i dondurabiliyor.
     // Motor için Chrome gerekir; kullanıcı QR'ı panel qr-box'tan okutur.
     const systemChrome = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
-    const executablePath =
-      process.env.PUPPETEER_EXECUTABLE_PATH ||
-      process.env.CHROME_PATH ||
-      (fs.existsSync(systemChrome) ? systemChrome : undefined);
+    const linuxChromeCandidates = [
+      process.env.PUPPETEER_EXECUTABLE_PATH,
+      process.env.CHROME_PATH,
+      '/usr/bin/chromium',
+      '/usr/bin/chromium-browser',
+      '/usr/bin/google-chrome',
+      '/usr/bin/google-chrome-stable',
+      systemChrome,
+    ].filter((p): p is string => Boolean(p));
+    const executablePath = linuxChromeCandidates.find((p) => fs.existsSync(p));
 
     const headlessEnv = process.env.WHATSAPP_HEADLESS;
     const headless =
@@ -229,17 +237,32 @@ class WhatsappManager {
       '--disable-setuid-sandbox',
       '--disable-dev-shm-usage',
       '--disable-gpu',
+      '--disable-software-rasterizer',
       '--disable-extensions',
       '--disable-component-extensions-with-background-pages',
       '--disable-default-apps',
+      '--disable-background-networking',
       '--mute-audio',
       '--no-default-browser-check',
       '--no-first-run',
-      '--disable-features=site-per-process',
+      '--no-zygote',
+      '--single-process',
+      '--disable-features=site-per-process,TranslateUI,BlinkGenPropertyTrees',
       '--disable-blink-features=AutomationControlled',
       '--window-size=900,700',
       '--window-position=40,40',
     ];
+    if (headless) {
+      puppeteerArgs.push('--headless=new');
+    }
+
+    if (!executablePath && headless) {
+      console.warn(
+        'Chromium yolu bulunamadı; Puppeteer varsayılanına düşülecek. PUPPETEER_EXECUTABLE_PATH kontrol edin.',
+      );
+    } else {
+      console.log(`Chromium yolu: ${executablePath || 'puppeteer-default'}`);
+    }
 
     this.client = new Client({
       authStrategy: new LocalAuth({
@@ -249,7 +272,7 @@ class WhatsappManager {
       authTimeoutMs: 120_000,
       // true iken eski Web oturumu QR olmadan devralınıyor; panelde QR görünmüyor.
       takeoverOnConflict: false,
-      qrMaxRetries: 0,
+      qrMaxRetries: 10,
       userAgent:
         'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
       puppeteer: {

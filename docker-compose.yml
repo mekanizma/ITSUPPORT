@@ -61,6 +61,7 @@ services:
     restart: unless-stopped
     depends_on:
       - api
+    init: true
     environment:
       NODE_ENV: production
       WHATSAPP_PORT: 3002
@@ -68,13 +69,21 @@ services:
       WHATSAPP_INTERNAL_SECRET: ${WHATSAPP_INTERNAL_SECRET:-whatsapp_dahili_gizli_anahtar_degistirin}
       WHATSAPP_SESSION_PATH: /app/session
       WHATSAPP_HEADLESS: "true"
+      WHATSAPP_QR_WAIT_MS: "45000"
       PUPPETEER_EXECUTABLE_PATH: /usr/bin/chromium
+      PUPPETEER_SKIP_DOWNLOAD: "true"
       UPLOAD_DIR: /app/uploads
       CORS_ORIGIN: ${CORS_ORIGIN:-*}
     volumes:
       - wa_session:/app/session
       - uploads:/app/uploads
-    shm_size: "1gb"
+    shm_size: "2gb"
+    security_opt:
+      - seccomp:unconfined
+    cap_add:
+      - SYS_ADMIN
+    expose:
+      - "3002"
     networks:
       - internal
 
