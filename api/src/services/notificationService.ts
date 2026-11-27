@@ -1,0 +1,202 @@
+import { query } from '../db/pool.js';
+import { env } from '../config/env.js';
+import { sendMail, isEmailConfigured } from './emailService.js';
+import {
+  formatAssignmentEmail,
+  formatStaleTicketEmail,
+  formatTeamRemindMessage,
+} from './messageTemplates.js';
+
+async function waFetch(path: string, init?: RequestInit) {
+  const res = await fetch(`${env.WHATSAPP_SERVICE_URL}${path}`, {
+    ...init,
+    headers: {
+      'Content-Type': 'application/json',
+      'x-internal-secret': env.WHATSAPP_INTERNAL_SECRET,
+      ...(init?.headers ?? {}),
+    },
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error((data as { error?: string }).error || `WhatsApp ${res.status}`);
+  }
+  return data;
+}
+
+export async function markStaffAction(ticketId: string) {
+  await query(
+    `UPDATE tickets
+     SET last_staff_action_at = NOW(),
+         updated_at = NOW()
+     WHERE id = $1`,
+    [ticketId],
+  );
+}
+
+export async function notifyAssigneeAssigned(params: {
+  ticketId: string;
+  ticketNumber: string;
+  summary: string;
+  assigneeId: string;
+  actorName?: string | null;
+}) {
+  const user = await query<{ email: string; full_name: string }>(
+    `SELECT email, full_name FROM users WHERE id = $1 AND is_active = TRUE`,
+    [params.assigneeId],
+  );
+  if (!user.rows[0]?.email) return;
+
+  const mail = formatAssignmentEmail({
+    ticketNumber: params.ticketNumber,
+    summary: params.summary,
+    ticketId: params.ticketId,
+    assigneeName: user.rows[0].full_name,
+    actorName: params.actorName,
+  });
+
+  await sendMail({
+    to: user.rows[0].email,
+    subject: mail.subject,
+    text: mail.text,
+    html: mail.html,
+  });
+}
+
+export async function processStaleTicketEmails() {
+  if (!isEmailConfigured()) return { checked: 0, sent: 0 };
+
+  const hours = env.STALE_TICKET_HOURS;
+  const { rows } = await query<{
+    id: string;
+    ticket_number: string;
+    summary: string;
+    status: string;
+    assignee_id: string | null;
+    assignee_email: string | null;
+    assignee_name: string | null;
+  }>(
+    `SELECT t.id, t.ticket_number, t.summary, t.status::text AS status,
+            t.assignee_id,
+            u.email AS assignee_email,
+            u.full_name AS assignee_name
+     FROM tickets t
+     LEFT JOIN users u ON u.id = t.assignee_id
+     WHERE t.status <> 'cozuldu'
+       AND COALESCE(t.last_staff_action_at, t.opened_at) < NOW() - ($1 * INTERVAL '1 hour')
+       AND (
+         t.stale_reminder_sent_at IS NULL
+         OR t.stale_reminder_sent_at < COALESCE(t.last_staff_action_at, t.opened_at)
+       )
+     ORDER BY COALESCE(t.last_staff_action_at, t.opened_at) ASC
+     LIMIT 30`,
+    [hours],
+  );
+
+  let sent = 0;
+  for (const ticket of rows) {
+    const mail = formatStaleTicketEmail({
+      ticketNumber: ticket.ticket_number,
+      summary: ticket.summary,
+      ticketId: ticket.id,
+      status: ticket.status,
+      assigneeName: ticket.assignee_name,
+      hours,
+    });
+
+    const to = [env.ESCALATION_EMAIL, ticket.assignee_email].filter(
+      (v): v is string => Boolean(v),
+    );
+
+    const result = await sendMail({
+      to,
+      subject: mail.subject,
+      text: mail.text,
+      html: mail.html,
+    });
+
+    if (result.ok || result.skipped) {
+      await query(
+        `UPDATE tickets SET stale_reminder_sent_at = NOW(), updated_at = NOW() WHERE id = $1`,
+        [ticket.id],
+      );
+      if (result.ok) sent += 1;
+    }
+  }
+
+  return { checked: rows.length, sent };
+}
+
+export async function processTeamReminders() {
+  const minutes = env.TEAM_REMIND_MINUTES;
+  const { rows } = await query<{
+    id: string;
+    ticket_number: string;
+    summary: string;
+    team_group_id: string | null;
+  }>(
+    `SELECT t.id, t.ticket_number, t.summary, s.team_group_id
+     FROM tickets t
+     CROSS JOIN whatsapp_settings s
+     WHERE s.id = 1
+       AND s.team_group_enabled = TRUE
+       AND s.team_group_id IS NOT NULL
+       AND t.team_notify_wa_message_id IS NOT NULL
+       AND t.team_notify_at IS NOT NULL
+       AND t.assignee_id IS NULL
+       AND t.status <> 'cozuldu'
+       AND t.team_remind_sent_at IS NULL
+       AND t.team_notify_at < NOW() - ($1 * INTERVAL '1 minute')
+     ORDER BY t.team_notify_at ASC
+     LIMIT 20`,
+    [minutes],
+  );
+
+  let sent = 0;
+  for (const ticket of rows) {
+    if (!ticket.team_group_id) continue;
+    const text = formatTeamRemindMessage({
+      ticketNumber: ticket.ticket_number,
+      summary: ticket.summary,
+      ticketId: ticket.id,
+    });
+
+    try {
+      await waFetch('/send-group-message', {
+        method: 'POST',
+        body: JSON.stringify({
+          groupId: ticket.team_group_id,
+          text,
+        }),
+      });
+      await query(
+        `UPDATE tickets
+         SET team_remind_sent_at = NOW(), updated_at = NOW()
+         WHERE id = $1`,
+        [ticket.id],
+      );
+      sent += 1;
+      console.log(`[notify] WA hatırlatma gönderildi ${ticket.ticket_number}`);
+    } catch (err) {
+      console.error(
+        `[notify] WA hatırlatma başarısız ${ticket.ticket_number}:`,
+        (err as Error).message,
+      );
+    }
+  }
+
+  return { checked: rows.length, sent };
+}
+
+export async function runNotificationJobs() {
+  const [stale, remind] = await Promise.all([
+    processStaleTicketEmails().catch((err) => {
+      console.error('[notify] stale job:', (err as Error).message);
+      return { checked: 0, sent: 0 };
+    }),
+    processTeamReminders().catch((err) => {
+      console.error('[notify] remind job:', (err as Error).message);
+      return { checked: 0, sent: 0 };
+    }),
+  ]);
+  return { stale, remind };
+}

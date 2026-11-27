@@ -1,0 +1,716 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import QRCode from 'qrcode';
+import wweb from 'whatsapp-web.js';
+import { config } from './config.js';
+import { apiClient } from './apiClient.js';
+
+const { Client, LocalAuth } = wweb;
+type WaClient = InstanceType<typeof Client>;
+type WaMessage = {
+  id?: { _serialized: string };
+  body: string;
+  fromMe: boolean;
+  hasMedia: boolean;
+  timestamp: number;
+  from: string;
+  author?: string;
+  getChat(): Promise<{
+    id: { _serialized: string };
+    name: string;
+    isGroup: boolean;
+  }>;
+  getContact(): Promise<{
+    pushname?: string;
+    name?: string;
+    number?: string;
+  }>;
+  downloadMedia(): Promise<
+    { data: string; mimetype: string; filename?: string } | undefined
+  >;
+  reply(content: string): Promise<unknown>;
+};
+
+type LiveStatus =
+  | 'bagli_degil'
+  | 'qr_bekleniyor'
+  | 'baglaniyor'
+  | 'baglandi'
+  | 'baglanti_koptu';
+
+interface GroupInfo {
+  id: string;
+  name: string;
+  participantCount: number;
+}
+
+class WhatsappManager {
+  private client: WaClient | null = null;
+  private status: LiveStatus = 'bagli_degil';
+  private qrDataUrl: string | null = null;
+  private connectedPhone: string | null = null;
+  private listening = false;
+  private sourceGroupId: string | null = null;
+  private teamGroupId: string | null = null;
+  private teamGroupEnabled = false;
+  private disconnectAt: number | null = null;
+  private processedIds = new Set<string>();
+  private starting = false;
+  private lastError: string | null = null;
+  private bootGeneration = 0;
+  private clientId = 'itdestek';
+
+  getState() {
+    return {
+      status: this.status,
+      qr: this.qrDataUrl,
+      connectedPhone: this.connectedPhone,
+      listening: this.listening,
+      sourceGroupId: this.sourceGroupId,
+      sessionInvalid: this.status === 'bagli_degil' && !this.hasSessionFiles(),
+      lastError: this.lastError,
+      reachable: true,
+    };
+  }
+
+  private sessionDir() {
+    return path.join(config.SESSION_PATH, `session-${this.clientId}`);
+  }
+
+  private hasSessionFiles(): boolean {
+    // LocalAuth klasörü Client oluşturulunca hemen açılır; gerçek oturum
+    // işaretleri (Cookies / Local Storage) yoksa QR gerekir.
+    try {
+      const dir = this.sessionDir();
+      const markers = [
+        path.join(dir, 'Default', 'Cookies'),
+        path.join(dir, 'Default', 'Network', 'Cookies'),
+        path.join(dir, 'Default', 'Local Storage'),
+      ];
+      return markers.some((p) => fs.existsSync(p));
+    } catch {
+      return false;
+    }
+  }
+
+  clearSessionFiles() {
+    const dir = this.sessionDir();
+    try {
+      if (fs.existsSync(dir)) {
+        fs.rmSync(dir, { recursive: true, force: true });
+        console.log('WhatsApp oturum dosyaları temizlendi.');
+      }
+      // Yanlış iç içe path kalıntısını da temizle
+      const nested = path.resolve(config.SESSION_PATH, '..', 'whatsapp-service', 'session');
+      if (nested !== dir && fs.existsSync(nested)) {
+        fs.rmSync(nested, { recursive: true, force: true });
+      }
+    } catch (err) {
+      console.error('Oturum temizlenemedi:', (err as Error).message);
+    }
+  }
+
+  async reloadConfig() {
+    try {
+      const data = (await apiClient.getSettings()) as {
+        settings: {
+          source_group_id: string | null;
+          team_group_id: string | null;
+          team_group_enabled: boolean;
+        };
+      };
+      this.sourceGroupId = data.settings.source_group_id;
+      this.teamGroupId = data.settings.team_group_id;
+      this.teamGroupEnabled = data.settings.team_group_enabled;
+      if (this.status === 'baglandi' && this.sourceGroupId) {
+        this.listening = true;
+        console.log('Mesaj dinleme aktif (kaynak grup seçili).');
+      } else {
+        this.listening = false;
+      }
+    } catch (err) {
+      console.error('Ayarlar yüklenemedi:', (err as Error).message);
+    }
+  }
+
+  async connect(options: { force?: boolean; clearSession?: boolean } = {}) {
+    const force = Boolean(options.force);
+    const clearSession = Boolean(options.clearSession);
+
+    if (this.starting && !force) {
+      return this.getState();
+    }
+
+    // Zaten bağlıysa ve zorlama yoksa mevcut durumu döndür
+    if (this.status === 'baglandi' && !force && !clearSession) {
+      return this.getState();
+    }
+
+    this.starting = true;
+    this.lastError = null;
+    this.qrDataUrl = null;
+    fs.mkdirSync(config.SESSION_PATH, { recursive: true });
+    fs.mkdirSync(config.UPLOAD_DIR, { recursive: true });
+
+    await this.destroyClient();
+
+    if (clearSession) {
+      await this.killSessionChrome();
+      await new Promise((r) => setTimeout(r, 800));
+      this.clearSessionFiles();
+    }
+
+    // initialize() hazır olana kadar sürebilir; HTTP cevabını bloklamamak için
+    // arka planda başlatıp kısa süre QR bekle.
+    void this.bootClient()
+      .then(async () => {
+        // initialize başarıyla bitti = ready
+      })
+      .catch(async (err) => {
+        const message = (err as Error).message || String(err);
+        console.error('WhatsApp başlatma hatası:', message);
+        this.lastError = message;
+        this.status = 'bagli_degil';
+        this.starting = false;
+        this.qrDataUrl = null;
+        await this.safeStatus('bagli_degil');
+
+        if (!clearSession) {
+          console.log('Oturum temizlenip QR için yeniden deneniyor…');
+          await this.destroyClient();
+          await this.killSessionChrome();
+          await new Promise((r) => setTimeout(r, 1000));
+          this.clearSessionFiles();
+          this.clientId = `itdestek${Date.now()}`;
+          this.starting = true;
+          try {
+            await this.bootClient();
+          } catch (err2) {
+            const msg2 = (err2 as Error).message || String(err2);
+            console.error('QR yeniden denemesi başarısız:', msg2);
+            this.lastError =
+              'QR üretilemedi. Panelden «Oturumu sıfırla + QR» ile tekrar deneyin.';
+            this.status = 'bagli_degil';
+            this.starting = false;
+            await this.safeStatus('bagli_degil');
+          }
+        }
+      });
+
+    const startedAt = Date.now();
+    while (Date.now() - startedAt < 12_000) {
+      if (this.qrDataUrl || this.status === 'baglandi' || this.lastError) break;
+      await new Promise((r) => setTimeout(r, 400));
+    }
+
+    return this.getState();
+  }
+
+  private async bootClient() {
+    const generation = ++this.bootGeneration;
+    await this.killSessionChrome();
+    await new Promise((r) => setTimeout(r, 600));
+    // Not: headless/minimize Windows'ta WhatsApp Web'i dondurabiliyor.
+    // Motor için Chrome gerekir; kullanıcı QR'ı panel qr-box'tan okutur.
+    const systemChrome = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
+    const executablePath =
+      process.env.PUPPETEER_EXECUTABLE_PATH ||
+      process.env.CHROME_PATH ||
+      (fs.existsSync(systemChrome) ? systemChrome : undefined);
+
+    const headlessEnv = process.env.WHATSAPP_HEADLESS;
+    const headless =
+      headlessEnv !== undefined
+        ? headlessEnv !== 'false' && headlessEnv !== '0'
+        : process.env.NODE_ENV === 'production';
+
+    const puppeteerArgs = [
+      '--no-sandbox',
+      '--disable-setuid-sandbox',
+      '--disable-dev-shm-usage',
+      '--disable-gpu',
+      '--disable-extensions',
+      '--disable-component-extensions-with-background-pages',
+      '--disable-default-apps',
+      '--mute-audio',
+      '--no-default-browser-check',
+      '--no-first-run',
+      '--disable-features=site-per-process',
+      '--disable-blink-features=AutomationControlled',
+      '--window-size=900,700',
+      '--window-position=40,40',
+    ];
+
+    this.client = new Client({
+      authStrategy: new LocalAuth({
+        dataPath: config.SESSION_PATH,
+        clientId: this.clientId,
+      }),
+      authTimeoutMs: 120_000,
+      // true iken eski Web oturumu QR olmadan devralınıyor; panelde QR görünmüyor.
+      takeoverOnConflict: false,
+      qrMaxRetries: 0,
+      userAgent:
+        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
+      puppeteer: {
+        headless,
+        args: puppeteerArgs,
+        defaultViewport: { width: 900, height: 700 },
+        ...(executablePath ? { executablePath } : {}),
+      },
+    });
+
+    console.log(
+      `Chromium başlatılıyor (headless=${headless}; QR panel qr-box içinde gösterilecek).`,
+    );
+
+    this.bindClientEvents(this.client);
+
+    if (this.hasSessionFiles()) {
+      this.status = 'baglaniyor';
+      await this.safeStatus('baglaniyor');
+      console.log('Kayıtlı oturum ile bağlanılıyor…');
+    } else {
+      this.status = 'qr_bekleniyor';
+      await this.safeStatus('qr_bekleniyor');
+      console.log('Yeni oturum: QR kod bekleniyor…');
+    }
+
+    await this.client.initialize();
+    if (generation !== this.bootGeneration) {
+      throw new Error('Bağlantı yeni bir deneme ile iptal edildi.');
+    }
+  }
+
+  private bindClientEvents(client: WaClient) {
+    client.on('qr', async (qr: string) => {
+      try {
+        this.qrDataUrl = await QRCode.toDataURL(qr, { margin: 1, width: 320 });
+      } catch {
+        this.qrDataUrl = null;
+      }
+      this.status = 'qr_bekleniyor';
+      this.starting = false;
+      this.lastError = null;
+      await this.safeStatus('qr_bekleniyor');
+      console.log('QR kod hazır (panelde gösteriliyor).');
+    });
+
+    client.on('loading_screen', (_percent: string, message: string) => {
+      this.status = 'baglaniyor';
+      this.qrDataUrl = null;
+      console.log('WhatsApp yükleniyor…', message || '');
+      void this.safeStatus('baglaniyor');
+    });
+
+    client.on('authenticated', () => {
+      this.status = 'baglaniyor';
+      this.qrDataUrl = null;
+      console.log('WhatsApp kimlik doğrulandı, oturum açılıyor…');
+      void this.safeStatus('baglaniyor');
+    });
+
+    client.on('ready', async () => {
+      this.status = 'baglandi';
+      this.qrDataUrl = null;
+      this.connectedPhone = this.client?.info?.wid?.user ?? null;
+      this.starting = false;
+      this.lastError = null;
+
+      let catchupUnverified = false;
+      if (this.disconnectAt) {
+        catchupUnverified = true;
+        this.disconnectAt = null;
+      }
+
+      await this.safeStatus('baglandi', this.connectedPhone, catchupUnverified);
+      await this.reloadConfig();
+      void this.minimizeBrowserWindow();
+      console.log('WhatsApp bağlantısı hazır. Eski sohbet geçmişi içe aktarılmıyor.');
+    });
+
+    client.on('auth_failure', async () => {
+      console.error('WhatsApp oturumu geçersiz. Yeniden QR okutma gerekli.');
+      this.clearSessionFiles();
+      this.status = 'bagli_degil';
+      this.qrDataUrl = null;
+      this.listening = false;
+      this.starting = false;
+      this.lastError = 'Oturum geçersiz. Bağlan ile yeni QR okutun.';
+      await this.safeStatus('bagli_degil');
+    });
+
+    client.on('disconnected', async (reason: string) => {
+      console.warn('WhatsApp bağlantısı koptu:', reason);
+      this.status = 'baglanti_koptu';
+      this.qrDataUrl = null;
+      this.listening = false;
+      this.disconnectAt = Date.now();
+      this.starting = false;
+      this.lastError = `Bağlantı koptu: ${reason}`;
+      await this.safeStatus('baglanti_koptu', null, true);
+    });
+
+    client.on('message_create', (message: WaMessage) => {
+      void this.handleMessage(message);
+    });
+
+    client.on(
+      'message_reaction',
+      (reaction: {
+        reaction: string;
+        msgId?: { _serialized?: string; id?: string; remote?: string; fromMe?: boolean };
+        senderId: string;
+        timestamp?: number;
+      }) => {
+        void this.handleReaction(reaction);
+      },
+    );
+  }
+
+  async disconnect() {
+    this.listening = false;
+    await this.destroyClient();
+    this.status = 'bagli_degil';
+    this.qrDataUrl = null;
+    this.connectedPhone = null;
+    this.starting = false;
+    this.lastError = null;
+    await this.safeStatus('bagli_degil');
+    return this.getState();
+  }
+
+  async resetAndConnect() {
+    await this.destroyClient();
+    await this.killSessionChrome();
+    await new Promise((r) => setTimeout(r, 1000));
+    this.clearSessionFiles();
+    // Yeni clientId = tamamen boş profil → panelde QR zorunlu
+    this.clientId = `itdestek${Date.now()}`;
+    console.log(`Yeni oturum profili: session-${this.clientId}`);
+    this.status = 'bagli_degil';
+    this.qrDataUrl = null;
+    this.connectedPhone = null;
+    this.starting = false;
+    this.lastError = null;
+    await this.safeStatus('bagli_degil');
+    return this.connect({ force: true, clearSession: false });
+  }
+
+  private async killSessionChrome() {
+    if (process.platform !== 'win32') return;
+    try {
+      const { execFile } = await import('node:child_process');
+      await new Promise<void>((resolve) => {
+        execFile(
+          'powershell.exe',
+          [
+            '-NoProfile',
+            '-Command',
+            `Get-CimInstance Win32_Process -Filter "Name='chrome.exe'" | Where-Object { $_.CommandLine -like '*session-itdestek*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`,
+          ],
+          { timeout: 8000 },
+          () => resolve(),
+        );
+      });
+    } catch {
+      // yoksay
+    }
+  }
+
+  private async minimizeBrowserWindow() {
+    try {
+      const page = (this.client as unknown as { pupPage?: { target: () => { createCDPSession: () => Promise<{
+        send: (method: string, params?: Record<string, unknown>) => Promise<Record<string, unknown>>;
+      }> } } }).pupPage;
+      if (!page) return;
+      const session = await page.target().createCDPSession();
+      const { windowId } = (await session.send('Browser.getWindowForTarget')) as {
+        windowId: number;
+      };
+      await session.send('Browser.setWindowBounds', {
+        windowId,
+        bounds: { windowState: 'minimized' },
+      });
+    } catch {
+      // QR paneldedir; küçültme başarısız olsa da sorun değil
+    }
+  }
+
+  private async destroyClient() {
+    if (this.client) {
+      try {
+        await this.client.destroy();
+      } catch {
+        // yoksay
+      }
+      this.client = null;
+    }
+    await this.killSessionChrome();
+  }
+
+  async listGroups(): Promise<GroupInfo[]> {
+    if (!this.client || this.status !== 'baglandi') {
+      throw new Error('WhatsApp bağlı değil.');
+    }
+    const chats = await this.client.getChats();
+    return chats
+      .filter((c: { isGroup: boolean }) => c.isGroup)
+      .map((c: { id: { _serialized: string }; name: string; participants?: unknown[] }) => ({
+        id: c.id._serialized,
+        name: c.name || c.id._serialized,
+        participantCount: c.participants?.length ?? 0,
+      }))
+      .sort((a: GroupInfo, b: GroupInfo) => a.name.localeCompare(b.name, 'tr'));
+  }
+
+  private async handleMessage(message: WaMessage) {
+    if (!this.listening || !this.sourceGroupId) return;
+    if (message.fromMe) return;
+    if (message.timestamp && Date.now() / 1000 - message.timestamp > 120) {
+      return;
+    }
+
+    let chat;
+    try {
+      chat = await message.getChat();
+    } catch {
+      return;
+    }
+    if (!chat.isGroup) return;
+
+    const chatId = chat.id._serialized;
+    if (chatId !== this.sourceGroupId) return;
+
+    const waMessageId = message.id?._serialized;
+    if (!waMessageId || this.processedIds.has(waMessageId)) return;
+    this.processedIds.add(waMessageId);
+    if (this.processedIds.size > 5000) {
+      const first = this.processedIds.values().next().value;
+      if (first) this.processedIds.delete(first);
+    }
+
+    let senderName = 'Bilinmeyen';
+    try {
+      const contact = await message.getContact();
+      senderName = contact.pushname || contact.name || contact.number || senderName;
+    } catch {
+      // yoksay
+    }
+
+    let attachment:
+      | { filename: string; mime: string; path: string; status: 'hazir' | 'indirilemedi' }
+      | undefined;
+
+    if (message.hasMedia) {
+      try {
+        const media = await message.downloadMedia();
+        if (media) {
+          const ext = (media.mimetype?.split('/')[1] || 'bin').split(';')[0];
+          const filename = `${Date.now()}-${waMessageId.replace(/[^a-zA-Z0-9_-]/g, '_')}.${ext}`;
+          const rel = path.join('wa', filename);
+          const abs = path.join(config.UPLOAD_DIR, rel);
+          fs.mkdirSync(path.dirname(abs), { recursive: true });
+          fs.writeFileSync(abs, Buffer.from(media.data, 'base64'));
+          attachment = {
+            filename: media.filename || filename,
+            mime: media.mimetype || 'application/octet-stream',
+            path: rel,
+            status: 'hazir',
+          };
+        } else {
+          attachment = {
+            filename: 'ek',
+            mime: 'application/octet-stream',
+            path: '',
+            status: 'indirilemedi',
+          };
+        }
+      } catch {
+        attachment = {
+          filename: 'ek',
+          mime: 'application/octet-stream',
+          path: '',
+          status: 'indirilemedi',
+        };
+      }
+    }
+
+    try {
+      const preview = (message.body || '').slice(0, 80);
+      console.log(`[wa] grup mesajı alındı: ${senderName} — "${preview}"`);
+      const result = (await apiClient.postMessage({
+        waMessageId,
+        chatId,
+        chatName: chat.name,
+        senderName,
+        senderWaId: message.author || message.from,
+        body: message.body || '',
+        timestamp: message.timestamp,
+        hasMedia: message.hasMedia,
+        attachment,
+      })) as {
+        created?: boolean;
+        reason?: string;
+        ticket?: { ticket_number?: string };
+        ack?: { text?: string };
+        notify?: {
+          skipped?: boolean;
+          teamGroupId?: string;
+          text?: string;
+          ticketId?: string;
+        };
+      };
+
+      if (result.created) {
+        console.log('[wa] destek kaydı oluşturuldu');
+        if (result.ack?.text) {
+          try {
+            await message.reply(result.ack.text);
+            console.log(
+              `[wa] kaynak gruba onay reply gönderildi ${result.ticket?.ticket_number || ''}`,
+            );
+          } catch (err) {
+            console.error('Kaynak gruba reply gönderilemedi:', (err as Error).message);
+          }
+        }
+      } else {
+        console.log(`[wa] kayıt açılmadı: ${result.reason || 'bilinmiyor'}`);
+      }
+
+      if (result.created && result.notify && !result.notify.skipped && result.notify.teamGroupId) {
+        await this.notifyTeam(
+          result.notify.teamGroupId,
+          result.notify.text || '',
+          result.notify.ticketId,
+        );
+      }
+    } catch (err) {
+      console.error('Mesaj işleme hatası:', (err as Error).message);
+      this.processedIds.delete(waMessageId);
+    }
+  }
+
+  async sendGroupMessage(groupId: string, text: string) {
+    if (!this.client || this.status !== 'baglandi') {
+      throw new Error('WhatsApp bağlı değil.');
+    }
+    const sent = (await this.client.sendMessage(groupId, text)) as {
+      id?: { _serialized?: string };
+    };
+    return { waMessageId: sent?.id?._serialized || null };
+  }
+
+  private async notifyTeam(groupId: string, text: string, ticketId?: string) {
+    if (!this.client || this.status !== 'baglandi') {
+      await apiClient.setNotificationError('WhatsApp bağlı değil; ekip bildirimi gönderilemedi.');
+      return;
+    }
+    try {
+      const sent = (await this.client.sendMessage(groupId, text)) as {
+        id?: { _serialized?: string };
+      };
+      const notifyMsgId = sent?.id?._serialized;
+      if (ticketId && notifyMsgId) {
+        await apiClient.markTeamNotifySent({ ticketId, waMessageId: notifyMsgId });
+        console.log(`[wa] hedef gruba bildirildi ticket=${ticketId} msg=${notifyMsgId}`);
+      } else {
+        console.log(`[wa] hedef gruba bildirildi (mesaj id alınamadı) ticket=${ticketId || '-'}`);
+      }
+      await apiClient.setNotificationError(null);
+    } catch (err) {
+      await apiClient.setNotificationError(
+        `Hedef gruba bildirim gönderilemedi: ${(err as Error).message}`,
+      );
+    }
+  }
+
+  private isThumbsUp(reaction: string) {
+    const value = (reaction || '').trim();
+    if (!value) return false;
+    return /^👍[\u{1F3FB}-\u{1F3FF}]?$/u.test(value);
+  }
+
+  private async handleReaction(reaction: {
+    reaction: string;
+    msgId?: { _serialized?: string; id?: string; remote?: string; fromMe?: boolean };
+    senderId: string;
+    timestamp?: number;
+  }) {
+    if (!this.teamGroupEnabled || !this.teamGroupId) return;
+    if (!this.isThumbsUp(reaction.reaction)) return;
+
+    const waMessageId = reaction.msgId?._serialized;
+    if (!waMessageId) return;
+
+    // Kendi hesabımızın tepkisini yok say
+    const myUser = this.client?.info?.wid?.user;
+    const senderDigits = String(reaction.senderId || '').replace(/@.+$/, '').replace(/\D+/g, '');
+    if (myUser && senderDigits && senderDigits === String(myUser).replace(/\D+/g, '')) {
+      return;
+    }
+
+    let reactorName: string | null = null;
+    try {
+      if (this.client) {
+        const contact = await (
+          this.client as WaClient & {
+            getContactById: (id: string) => Promise<{
+              pushname?: string;
+              name?: string;
+              number?: string;
+            }>;
+          }
+        ).getContactById(reaction.senderId);
+        reactorName = contact.pushname || contact.name || contact.number || null;
+      }
+    } catch {
+      // isim alınamazsa telefon ile eşleştirilir
+    }
+
+    try {
+      const result = (await apiClient.reactionClaim({
+        waMessageId,
+        reactorWaId: reaction.senderId,
+        reactorName,
+        reaction: reaction.reaction,
+      })) as {
+        ok?: boolean;
+        skipped?: boolean;
+        reason?: string;
+        ticketNumber?: string;
+        assigneeName?: string;
+      };
+
+      if (result.ok) {
+        console.log(
+          `[wa] 👍 ile atandı ${result.ticketNumber} → ${result.assigneeName || reaction.senderId}`,
+        );
+      } else if (result.reason === 'user_not_matched') {
+        console.warn(
+          `[wa] 👍 geldi ama personel eşleşmedi (${reactorName || reaction.senderId}) ticket=${result.ticketNumber || '-'}`,
+        );
+      }
+    } catch (err) {
+      console.error('Reaksiyon atama hatası:', (err as Error).message);
+    }
+  }
+
+  private async safeStatus(
+    status: LiveStatus,
+    phone?: string | null,
+    catchupUnverified?: boolean,
+  ) {
+    try {
+      await apiClient.setConnectionStatus({
+        status,
+        connectedPhone: phone,
+        catchupUnverified,
+      });
+    } catch (err) {
+      console.error('Durum güncellenemedi:', (err as Error).message);
+    }
+  }
+}
+
+export const whatsappManager = new WhatsappManager();

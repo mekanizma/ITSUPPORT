@@ -1,0 +1,7 @@
+-- Yerleşke / yurt / fakülte lokasyonları
+DO $$ BEGIN ALTER TYPE ticket_location ADD VALUE IF NOT EXISTS 'CATALKOY'; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN ALTER TYPE ticket_location ADD VALUE IF NOT EXISTS 'SERINLI'; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN ALTER TYPE ticket_location ADD VALUE IF NOT EXISTS 'LIMAN'; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN ALTER TYPE ticket_location ADD VALUE IF NOT EXISTS 'SUNRAYS'; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN ALTER TYPE ticket_location ADD VALUE IF NOT EXISTS 'ALTINKAYA'; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN ALTER TYPE ticket_location ADD VALUE IF NOT EXISTS 'DIS_HEKIMLIGI'; EXCEPTION WHEN duplicate_object THEN NULL; END $$;

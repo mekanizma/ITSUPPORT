@@ -1,0 +1,22 @@
+{
+  "name": "itdestek",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Üniversite IT Destek Sistemi",
+  "scripts": {
+    "install:all": "npm install --prefix api && npm install --prefix whatsapp-service && npm install --prefix web",
+    "db:up": "docker compose up -d db",
+    "db:migrate": "npm run migrate --prefix api",
+    "db:seed": "npm run seed --prefix api",
+    "dev:api": "npm run dev --prefix api",
+    "dev:whatsapp": "npm run dev --prefix whatsapp-service",
+    "dev:web": "npm run dev --prefix web",
+    "dev": "npm run db:up && npm run db:migrate && concurrently -n api,wa,web -c blue,green,magenta \"npm run dev:api\" \"npm run dev:whatsapp\" \"npm run dev:web\"",
+    "test": "npm run test --prefix api",
+    "seed:demo": "npm run seed:demo --prefix api",
+    "build": "npm run build --prefix api && npm run build --prefix whatsapp-service && npm run build --prefix web"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}

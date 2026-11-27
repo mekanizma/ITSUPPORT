@@ -1,0 +1,12 @@
+**/node_modules
+**/dist
+**/.env
+**/.env.local
+**/session
+whatsapp-service/session
+uploads
+.git
+*.log
+.DS_Store
+**/.vite
+**/coverage
