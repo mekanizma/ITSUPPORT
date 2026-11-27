@@ -37,25 +37,43 @@ const ALL_LOCATION_IDS: TicketLocation[] = [
 ];
 
 /**
- * IT / BT / IT destek / BT destek / IT support vb. ifadeleri yakalar.
- * git / bit / kritik tek başına eşleşmez.
+ * Türkçe ı/İ/i/I ve aksanlı harfleri ASCII'ye indirger (eşleşme için).
+ * "ıt", "İT", "bilgı ıslem", "BİLGİ İŞLEM" aynı kalıba düşer.
+ */
+export function normalizeForMatch(text: string): string {
+  return text
+    .normalize('NFC')
+    .toLocaleLowerCase('tr-TR')
+    .replace(/ı/g, 'i')
+    .replace(/ş/g, 's')
+    .replace(/ğ/g, 'g')
+    .replace(/ü/g, 'u')
+    .replace(/ö/g, 'o')
+    .replace(/ç/g, 'c');
+}
+
+/**
+ * IT / BT / IT destek / BT destek / IT support / bilgi işlem vb. yakalar.
+ * Türkçe ı/İ varyasyonları dahil. git / bit / kritik tek başına eşleşmez.
  */
 export function matchesITTag(text: string): boolean {
   if (!text) return false;
 
+  const t = normalizeForMatch(text);
   const patterns = [
-    new RegExp(`${WORD}IT\\s+DESTEK${WORD_END}`, 'iu'),
-    new RegExp(`${WORD}BT\\s+DESTEK${WORD_END}`, 'iu'),
-    new RegExp(`${WORD}IT\\s+SUPPORT${WORD_END}`, 'iu'),
-    new RegExp(`${WORD}BT\\s+SUPPORT${WORD_END}`, 'iu'),
-    new RegExp(`${WORD}IT\\s+EK[Iİ]B[Iİ]${WORD_END}`, 'iu'),
-    new RegExp(`${WORD}BT\\s+EK[Iİ]B[Iİ]${WORD_END}`, 'iu'),
-    new RegExp(`${WORD}B[Iİİi]LG[Iİİi]\\s*[-]?\\s*[IİİiI][SŞşs]LEM${WORD_END}`, 'iu'),
-    new RegExp(`${WORD}IT${WORD_END}`, 'iu'),
-    new RegExp(`${WORD}BT${WORD_END}`, 'iu'),
+    new RegExp(`${WORD}it\\s+destek${WORD_END}`, 'u'),
+    new RegExp(`${WORD}bt\\s+destek${WORD_END}`, 'u'),
+    new RegExp(`${WORD}it\\s+support${WORD_END}`, 'u'),
+    new RegExp(`${WORD}bt\\s+support${WORD_END}`, 'u'),
+    new RegExp(`${WORD}it\\s+ekibi${WORD_END}`, 'u'),
+    new RegExp(`${WORD}bt\\s+ekibi${WORD_END}`, 'u'),
+    new RegExp(`${WORD}bilgi\\s*[-]?\\s*islem(?:leri)?${WORD_END}`, 'u'),
+    new RegExp(`${WORD}bilgiislem(?:leri)?${WORD_END}`, 'u'),
+    new RegExp(`${WORD}it${WORD_END}`, 'u'),
+    new RegExp(`${WORD}bt${WORD_END}`, 'u'),
   ];
 
-  return patterns.some((re) => re.test(text));
+  return patterns.some((re) => re.test(t));
 }
 
 /**

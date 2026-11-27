@@ -21,6 +21,18 @@ describe('matchesITTag', () => {
     assert.equal(matchesITTag('bilgi işlem gelsin'), true);
   });
 
+  it('Türkçe ı/İ ve bilgi işlem varyasyonlarını yakalar', () => {
+    assert.equal(matchesITTag('ıt yazıcı çalışmıyor'), true);
+    assert.equal(matchesITTag('İT projeksiyon bozuk'), true);
+    assert.equal(matchesITTag('ıt destek lazım'), true);
+    assert.equal(matchesITTag('İT DESTEK AS'), true);
+    assert.equal(matchesITTag('BİLGİ İŞLEM gelsin'), true);
+    assert.equal(matchesITTag('bilgı ıslem acil'), true);
+    assert.equal(matchesITTag('Bilgi-Islem CR'), true);
+    assert.equal(matchesITTag('bilgiislem yardım'), true);
+    assert.equal(matchesITTag('bilgi işlemleri müdahale'), true);
+  });
+
   it('yanlış eşleşmeleri reddeder', () => {
     assert.equal(matchesITTag('git pull yaptım'), false);
     assert.equal(matchesITTag('bit daha bekleyin'), false);
