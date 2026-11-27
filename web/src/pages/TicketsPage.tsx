@@ -323,7 +323,7 @@ export function TicketsPage() {
               </button>
             ))}
           </div>
-          <div className="toolbar" style={{ flex: 1, justifyContent: 'flex-end' }}>
+          <div className="toolbar tickets-toolbar">
             <div className="live-refresh" title={t('autoRefreshHint')}>
               <span className="live-dot" aria-hidden />
               <span className="live-label">{t('autoRefreshOn')}</span>

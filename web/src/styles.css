@@ -38,20 +38,38 @@
   box-sizing: border-box;
 }
 
+html {
+  width: 100%;
+  overflow-x: hidden;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
 html,
 body,
 #root {
   min-height: 100%;
+  max-width: 100%;
 }
 
 body {
   margin: 0;
+  width: 100%;
+  overflow-x: hidden;
   font-family: var(--font);
   color: var(--ink);
   background:
     linear-gradient(180deg, #dfe7f0 0%, var(--bg) 220px, var(--bg) 100%);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+}
+
+img,
+svg,
+video,
+canvas {
+  max-width: 100%;
+  height: auto;
 }
 
 a {
@@ -104,8 +122,12 @@ code,
 
 .app-shell {
   min-height: 100vh;
+  min-height: 100dvh;
   display: grid;
   grid-template-columns: var(--sidebar-w) 1fr;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: hidden;
 }
 
 .sidebar {
@@ -267,6 +289,8 @@ code,
   font-weight: 600;
   color: #fff;
   margin-bottom: 2px;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .user-box .meta {
@@ -277,8 +301,10 @@ code,
 
 .main {
   min-width: 0;
+  max-width: 100%;
   display: flex;
   flex-direction: column;
+  overflow-x: hidden;
 }
 
 .topbar {
@@ -306,18 +332,22 @@ code,
 .topbar h1 {
   font-size: 1.2rem;
   line-height: 1.2;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .topbar .page-sub {
   margin: 2px 0 0;
   font-size: 0.8rem;
   color: var(--ink-soft);
+  overflow-wrap: anywhere;
 }
 
 .content {
   padding: 22px 24px 40px;
   max-width: 1240px;
   width: 100%;
+  min-width: 0;
   animation: rise-in 0.35s var(--ease);
 }
 
@@ -473,6 +503,8 @@ code,
   border-radius: var(--radius);
   box-shadow: var(--shadow-sm);
   overflow: hidden;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .panel-header {
@@ -1772,12 +1804,13 @@ table.tickets tbody tr[data-status='sorun_devam'] { border-left-color: var(--dan
   display: flex;
   justify-content: space-between;
   gap: 12px;
-  align-items: center;
+  align-items: flex-start;
   padding: 12px;
   border: 1px solid var(--line);
   border-radius: 12px;
   background: #fff;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  min-width: 0;
 }
 
 .group-item:hover {
@@ -1785,13 +1818,29 @@ table.tickets tbody tr[data-status='sorun_devam'] { border-left-color: var(--dan
   box-shadow: var(--shadow-sm);
 }
 
+.group-item > div:first-child {
+  min-width: 0;
+  flex: 1;
+}
+
 .group-item strong {
   display: block;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .group-item code {
+  display: block;
   font-size: 0.72rem;
   color: var(--ink-soft);
+  overflow-wrap: anywhere;
+  word-break: break-all;
+  max-width: 100%;
+}
+
+.group-item .btn,
+.group-item button {
+  flex-shrink: 0;
 }
 
 .detail-grid {
@@ -1839,6 +1888,21 @@ table.tickets tbody tr[data-status='sorun_devam'] { border-left-color: var(--dan
   margin: 0;
   font-weight: 500;
   line-height: 1.45;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.kv dd code,
+.kv code {
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+
+.ticket-code {
+  overflow-wrap: normal;
+  word-break: keep-all;
+  white-space: nowrap;
 }
 
 .timeline {
@@ -1926,12 +1990,16 @@ table.tickets tbody tr[data-status='sorun_devam'] { border-left-color: var(--dan
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .status-actions {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  flex-shrink: 0;
 }
 
 .btn-icon-danger {
@@ -2016,12 +2084,17 @@ table.tickets tbody tr.ticket-neon,
   gap: 10px;
   align-items: flex-start;
   margin-bottom: 8px;
+  min-width: 0;
+  width: 100%;
 }
 
 .ticket-card-summary {
   font-weight: 600;
   margin: 6px 0 10px;
   line-height: 1.35;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .ticket-card-meta {
@@ -2038,6 +2111,12 @@ table.tickets tbody tr.ticket-neon,
   flex: 1;
 }
 
+.tickets-toolbar {
+  flex: 1;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
 .live-refresh {
   display: inline-flex;
   align-items: center;
@@ -2050,6 +2129,7 @@ table.tickets tbody tr.ticket-neon,
   font-size: 0.8rem;
   font-weight: 600;
   white-space: nowrap;
+  max-width: 100%;
 }
 
 .live-dot {
@@ -2608,6 +2688,7 @@ table.tickets tbody tr.ticket-neon,
     position: fixed;
     inset: 0 auto 0 0;
     width: min(300px, 88vw);
+    max-width: 100%;
     transform: translateX(-105%);
     transition: transform 0.22s var(--ease);
     z-index: 50;
@@ -2645,6 +2726,7 @@ table.tickets tbody tr.ticket-neon,
 
   .login-page {
     grid-template-columns: 1fr;
+    min-height: 100dvh;
   }
 
   .login-hero {
@@ -2657,8 +2739,17 @@ table.tickets tbody tr.ticket-neon,
     font-size: 1.7rem;
   }
 
+  .login-hero p {
+    max-width: none;
+  }
+
+  .brand-logo-login {
+    max-width: 100%;
+  }
+
   .brand-logo-login .brand-logo-img {
     width: 100%;
+    max-width: 100%;
     padding: 0;
   }
 
@@ -2672,6 +2763,11 @@ table.tickets tbody tr.ticket-neon,
 
   .ticket-cards {
     display: grid;
+  }
+
+  .table-wrap.desktop-only,
+  .desktop-only.table-wrap {
+    display: none !important;
   }
 
   .users-toolbar {
@@ -2706,6 +2802,11 @@ table.tickets tbody tr.ticket-neon,
 
   .dash-hero-actions {
     justify-content: flex-start;
+    width: 100%;
+  }
+
+  .dash-hero-actions .btn {
+    flex: 1 1 auto;
   }
 
   .dash-kpi-grid {
@@ -2730,6 +2831,89 @@ table.tickets tbody tr.ticket-neon,
 
   .dash-week {
     gap: 4px;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    max-width: 100%;
+  }
+
+  .group-item {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .group-item .btn,
+  .group-item button {
+    width: 100%;
+  }
+
+  .page-intro {
+    align-items: stretch;
+  }
+
+  .page-intro .actions-row,
+  .page-intro .toolbar {
+    width: 100%;
+  }
+
+  .tickets-toolbar {
+    flex: 1 1 100%;
+    width: 100%;
+    justify-content: stretch;
+  }
+
+  .tickets-toolbar .search-field {
+    max-width: none;
+    min-width: 0;
+    width: 100%;
+    flex: 1 1 100%;
+  }
+
+  .tickets-toolbar .btn {
+    flex: 1 1 calc(50% - 8px);
+  }
+
+  .tickets-toolbar .btn-primary {
+    flex: 1 1 100%;
+  }
+
+  .live-refresh {
+    white-space: normal;
+    flex-wrap: wrap;
+    width: 100%;
+    justify-content: center;
+  }
+
+  .live-time {
+    width: 100%;
+    text-align: center;
+  }
+
+  .actions-row .btn {
+    flex: 1 1 auto;
+  }
+
+  .ticket-card-top {
+    gap: 8px;
+  }
+
+  .ticket-code-row {
+    min-width: 0;
+  }
+
+  .ticket-card-meta {
+    gap: 6px 10px;
+  }
+
+  .status-actions {
+    flex-wrap: wrap;
+    width: 100%;
+  }
+
+  .detail-grid,
+  .assign-box,
+  .timeline {
+    max-width: 100%;
+    min-width: 0;
   }
 }
 
@@ -2744,6 +2928,7 @@ table.tickets tbody tr.ticket-neon,
     padding-top: calc(8px + env(safe-area-inset-top, 0px));
     align-items: flex-start;
     flex-wrap: wrap;
+    gap: 8px;
   }
 
   .topbar h1 {
@@ -2755,12 +2940,14 @@ table.tickets tbody tr.ticket-neon,
   }
 
   .topbar-left {
-    flex: 1;
+    flex: 1 1 auto;
     min-width: 0;
+    max-width: 100%;
   }
 
   .lang-switch {
     margin-left: auto;
+    flex-shrink: 0;
   }
 
   .lang-btn {
@@ -2774,12 +2961,23 @@ table.tickets tbody tr.ticket-neon,
     align-items: stretch;
   }
 
+  .panel-header .toolbar,
+  .panel-header .filters,
+  .panel-header .actions-row {
+    width: 100%;
+  }
+
   .panel-body {
     padding: 12px;
   }
 
   .filters {
     width: 100%;
+  }
+
+  .filters .chip {
+    flex: 1 1 auto;
+    text-align: center;
   }
 
   .toolbar {
@@ -2789,6 +2987,7 @@ table.tickets tbody tr.ticket-neon,
   .toolbar .btn,
   .actions-row .btn {
     min-height: 42px;
+    flex: 1 1 calc(50% - 8px);
   }
 
   .search-field {
@@ -2809,6 +3008,11 @@ table.tickets tbody tr.ticket-neon,
 
   .stat {
     padding: 14px;
+    min-width: 0;
+  }
+
+  .stat .label {
+    overflow-wrap: anywhere;
   }
 
   .stat .value {
@@ -2816,11 +3020,57 @@ table.tickets tbody tr.ticket-neon,
   }
 
   .login-card {
-    padding: 22px 18px;
+    width: 100%;
+    max-width: 100%;
+    padding: 22px 16px;
+    border-radius: 16px;
   }
 
   .login-side {
-    padding: 18px 14px calc(24px + env(safe-area-inset-bottom, 0px));
+    padding: 16px 12px calc(24px + env(safe-area-inset-bottom, 0px));
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .login-hero {
+    padding: 22px 16px 20px;
+  }
+
+  .login-hero h2 {
+    font-size: 1.45rem;
+    max-width: none;
+  }
+
+  .login-hero-chip {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  .qr-box {
+    min-height: 220px;
+    padding: 12px;
+  }
+
+  .qr-box img {
+    width: min(240px, 100%);
+  }
+
+  .status-pill {
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .alert {
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+
+  .ticket-card {
+    min-width: 0;
+  }
+
+  .ticket-code-row {
+    max-width: 100%;
   }
 
   .dash-kpi-grid {
@@ -2837,10 +3087,12 @@ table.tickets tbody tr.ticket-neon,
 
   .dash-hero h2 {
     font-size: 1.35rem;
+    overflow-wrap: anywhere;
   }
 
   .dash-hero-metric {
     flex: 1 1 calc(50% - 6px);
+    min-width: 0;
   }
 
   .dash-panel-head,
@@ -2870,6 +3122,10 @@ table.tickets tbody tr.ticket-neon,
     width: 100%;
   }
 
+  .dash-footnote p {
+    max-width: none;
+  }
+
   .brand-logo-sidebar .brand-logo-img {
     min-height: 56px;
   }
@@ -2877,5 +3133,26 @@ table.tickets tbody tr.ticket-neon,
   .sidebar {
     padding-top: calc(14px + env(safe-area-inset-top, 0px));
     padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .form-stack .btn,
+  .assign-box .btn {
+    width: 100%;
+  }
+
+  .staff-card {
+    min-width: 0;
+  }
+
+  .staff-meta,
+  .staff-email,
+  .staff-name {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+
+  table.tickets {
+    min-width: 640px;
   }
 }
