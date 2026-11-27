@@ -1529,6 +1529,217 @@ code,
   color: #fff;
 }
 
+/* ——— Tickets board ——— */
+
+.tickets-board {
+  border: 1px solid rgba(184, 197, 212, 0.85);
+  box-shadow:
+    0 1px 2px rgba(10, 22, 40, 0.04),
+    0 18px 40px rgba(10, 22, 40, 0.06);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.98), #fff 120px);
+}
+
+.tickets-board-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: flex-end;
+  justify-content: space-between;
+  padding: 20px 22px 16px;
+  border-bottom: 1px solid var(--line);
+  background:
+    radial-gradient(520px 160px at 0% 0%, rgba(26, 155, 142, 0.1), transparent 60%),
+    linear-gradient(180deg, #f8fbfd, #f3f6f9);
+}
+
+.tickets-board-kicker {
+  margin: 0 0 4px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--accent-strong);
+}
+
+.tickets-board-title h2 {
+  margin: 0;
+  font-size: 1.35rem;
+  letter-spacing: -0.03em;
+}
+
+.tickets-board-count {
+  margin: 6px 0 0;
+  color: var(--ink-soft);
+  font-size: 0.88rem;
+}
+
+.tickets-board-cta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.tickets-board-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--line);
+  background: #fff;
+}
+
+.tickets-seg {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 14px;
+  background: #eef2f6;
+  border: 1px solid var(--line);
+}
+
+.tickets-seg-btn {
+  border: 0;
+  background: transparent;
+  color: var(--ink-soft);
+  border-radius: 10px;
+  padding: 9px 14px;
+  font-size: 0.88rem;
+  font-weight: 600;
+  font-family: var(--display);
+  letter-spacing: -0.01em;
+  transition:
+    background 0.15s var(--ease),
+    color 0.15s var(--ease),
+    box-shadow 0.15s var(--ease);
+}
+
+.tickets-seg-btn:hover {
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.7);
+}
+
+.tickets-seg-btn.active {
+  background: #fff;
+  color: var(--ink);
+  box-shadow: var(--shadow-sm);
+}
+
+.tickets-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  min-width: 0;
+  flex: 1 1 280px;
+  justify-content: flex-end;
+}
+
+.tickets-search {
+  position: relative;
+  display: block;
+  flex: 1 1 220px;
+  max-width: 360px;
+  min-width: 0;
+  margin: 0;
+}
+
+.tickets-search-ico {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--ink-faint);
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.tickets-search .search-field {
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+  padding-left: 38px;
+  background: #f8fafc;
+  border-color: var(--line);
+}
+
+.tickets-search .search-field:focus {
+  background: #fff;
+}
+
+.tickets-board-filters {
+  padding: 12px 18px;
+  background: linear-gradient(180deg, #f7fafc 0%, #ffffff 100%);
+  border-bottom: 1px solid var(--line);
+}
+
+.tickets-empty {
+  display: grid;
+  gap: 6px;
+  justify-items: center;
+}
+
+.tickets-empty strong {
+  font-family: var(--display);
+  font-size: 1.05rem;
+}
+
+.tickets-table-wrap {
+  background: #fff;
+}
+
+.ticket-summary-cell {
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--ink);
+  max-width: 34ch;
+}
+
+.ticket-person {
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.ticket-time,
+.ticket-wait {
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+  white-space: nowrap;
+}
+
+.ticket-source-tag {
+  margin-top: 4px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--ink-faint);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.badge.loc-badge {
+  background: rgba(26, 155, 142, 0.1);
+  color: var(--accent-strong);
+  max-width: 18ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ticket-card-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(26, 155, 142, 0.1);
+  color: var(--accent-strong);
+  font-weight: 600;
+}
+
 /* ——— Tables / badges ——— */
 
 .table-wrap {
@@ -1538,45 +1749,67 @@ code,
 
 table.tickets {
   width: 100%;
-  border-collapse: collapse;
-  min-width: 780px;
+  border-collapse: separate;
+  border-spacing: 0;
+  min-width: 860px;
 }
 
 table.tickets th,
 table.tickets td {
   text-align: left;
-  padding: 13px 16px;
-  border-bottom: 1px solid var(--line);
-  vertical-align: top;
+  padding: 14px 16px;
+  border-bottom: 1px solid #e8eef4;
+  vertical-align: middle;
 }
 
 table.tickets th {
-  font-size: 0.72rem;
+  font-size: 0.7rem;
   text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.07em;
   color: var(--ink-faint);
-  background: var(--bg-soft);
-  font-weight: 600;
+  background: #f7f9fc;
+  font-weight: 700;
+  position: sticky;
+  top: 0;
+  z-index: 1;
 }
 
 table.tickets tr {
   cursor: pointer;
-  transition: background 0.12s ease;
+  transition: background 0.14s ease;
 }
 
 table.tickets tbody tr:hover {
-  background: #f4fbf9;
+  background: linear-gradient(90deg, rgba(26, 155, 142, 0.06), rgba(244, 251, 249, 0.9));
 }
 
 table.tickets tbody tr {
   border-left: 3px solid transparent;
 }
 
-table.tickets tbody tr[data-status='yeni'] { border-left-color: var(--info); }
-table.tickets tbody tr[data-status='islemde'] { border-left-color: var(--accent); }
-table.tickets tbody tr[data-status='beklemede'] { border-left-color: var(--warn); }
-table.tickets tbody tr[data-status='cozuldu'] { border-left-color: var(--ok); }
-table.tickets tbody tr[data-status='sorun_devam'] { border-left-color: var(--danger); }
+table.tickets tbody tr td:first-child {
+  box-shadow: inset 3px 0 0 transparent;
+}
+
+table.tickets tbody tr[data-status='yeni'] td:first-child {
+  box-shadow: inset 3px 0 0 var(--info);
+}
+table.tickets tbody tr[data-status='islemde'] td:first-child {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+table.tickets tbody tr[data-status='beklemede'] td:first-child {
+  box-shadow: inset 3px 0 0 var(--warn);
+}
+table.tickets tbody tr[data-status='cozuldu'] td:first-child {
+  box-shadow: inset 3px 0 0 var(--ok);
+}
+table.tickets tbody tr[data-status='sorun_devam'] td:first-child {
+  box-shadow: inset 3px 0 0 var(--danger);
+}
+
+table.tickets tbody tr:last-child td {
+  border-bottom: 0;
+}
 
 .badge {
   display: inline-flex;
@@ -2878,25 +3111,35 @@ table.tickets tbody tr.ticket-neon,
     width: 100%;
   }
 
-  .tickets-toolbar {
-    flex: 1 1 100%;
-    width: 100%;
-    justify-content: stretch;
+  .tickets-board-head,
+  .tickets-board-controls,
+  .tickets-board-filters {
+    padding-left: 14px;
+    padding-right: 14px;
   }
 
-  .tickets-toolbar .search-field {
+  .tickets-board-cta,
+  .tickets-tools,
+  .tickets-seg {
+    width: 100%;
+  }
+
+  .tickets-seg-btn {
+    flex: 1 1 calc(50% - 4px);
+    text-align: center;
+  }
+
+  .tickets-search {
     max-width: none;
-    min-width: 0;
+    flex: 1 1 100%;
+  }
+
+  .tickets-tools .btn {
     width: 100%;
-    flex: 1 1 100%;
   }
 
-  .tickets-toolbar .btn {
-    flex: 1 1 calc(50% - 8px);
-  }
-
-  .tickets-toolbar .btn-primary {
-    flex: 1 1 100%;
+  .tickets-board-cta .btn-primary {
+    width: 100%;
   }
 
   .live-refresh {

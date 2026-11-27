@@ -309,27 +309,23 @@ export function TicketsPage() {
 
   return (
     <div className="detail-grid">
-      <div className="panel">
-        <div className="panel-header">
-          <div className="filters">
-            {filters.map((f) => (
-              <button
-                key={f.id}
-                type="button"
-                className={`chip ${!status && filter === f.id ? 'active' : ''}`}
-                onClick={() => setFilter(f.id)}
-              >
-                {f.label}
-              </button>
-            ))}
+      <div className="panel tickets-board">
+        <div className="tickets-board-head">
+          <div className="tickets-board-title">
+            <p className="tickets-board-kicker">{t('pageTickets')}</p>
+            <h2>{filters.find((f) => f.id === filter)?.label || t('pageTickets')}</h2>
+            <p className="tickets-board-count">
+              {loading
+                ? t('loadingTickets')
+                : t('ticketsCount', { count: tickets.length })}
+            </p>
           </div>
-          <div className="toolbar tickets-toolbar">
+          <div className="tickets-board-cta">
             <div className="live-refresh" title={t('autoRefreshHint')}>
               <span className="live-dot" aria-hidden />
               <span className="live-label">{t('autoRefreshOn')}</span>
               {lastUpdated && (
                 <span className="live-time">
-                  {t('lastUpdated')}:{' '}
                   {lastUpdated.toLocaleTimeString(locale, {
                     hour: '2-digit',
                     minute: '2-digit',
@@ -338,6 +334,40 @@ export function TicketsPage() {
                 </span>
               )}
             </div>
+            <button className="btn btn-primary" type="button" onClick={() => setShowForm(true)}>
+              {t('newTicket')}
+            </button>
+          </div>
+        </div>
+
+        <div className="tickets-board-controls">
+          <div className="tickets-seg" role="tablist" aria-label={t('pageTickets')}>
+            {filters.map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                role="tab"
+                aria-selected={!status && filter === f.id}
+                className={`tickets-seg-btn ${!status && filter === f.id ? 'active' : ''}`}
+                onClick={() => setFilter(f.id)}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="tickets-tools">
+            <label className="tickets-search">
+              <span className="tickets-search-ico" aria-hidden>
+                <SearchIcon />
+              </span>
+              <input
+                className="input search-field"
+                placeholder={t('searchPlaceholder')}
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+              />
+            </label>
             <button
               className="btn btn-secondary"
               type="button"
@@ -346,19 +376,10 @@ export function TicketsPage() {
             >
               {refreshing ? t('refreshing') : t('refresh')}
             </button>
-            <input
-              className="input search-field"
-              placeholder={t('searchPlaceholder')}
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-            />
-            <button className="btn btn-primary" type="button" onClick={() => setShowForm(true)}>
-              {t('newTicket')}
-            </button>
           </div>
         </div>
 
-        <div className="panel-body location-filter-body">
+        <div className="tickets-board-filters">
           <div className="location-filter">
             <div className="location-menu" ref={locationMenuRef}>
               <button
@@ -433,10 +454,13 @@ export function TicketsPage() {
         {loading ? (
           <div className="empty">{t('loadingTickets')}</div>
         ) : tickets.length === 0 ? (
-          <div className="empty">{t('noTicketsFilter')}</div>
+          <div className="empty tickets-empty">
+            <strong>{t('noTicketsFilter')}</strong>
+            <p className="muted">{t('pageTicketsSub')}</p>
+          </div>
         ) : (
           <>
-            <div className="table-wrap desktop-only">
+            <div className="table-wrap desktop-only tickets-table-wrap">
               <table className="tickets">
                 <thead>
                   <tr>
@@ -466,29 +490,39 @@ export function TicketsPage() {
                           )}
                         </div>
                         {ticket.source_type === 'manual' && (
-                          <div className="muted" style={{ fontSize: '0.75rem' }}>
-                            {t('manual')}
-                          </div>
+                          <div className="ticket-source-tag">{t('manual')}</div>
                         )}
                       </td>
                       <td>
                         <span
-                          className="badge islemde"
+                          className="badge loc-badge"
                           title={formatTicketLocation(ticket, locLabels)}
                         >
                           {formatTicketLocation(ticket, locLabels)}
                         </span>
                       </td>
-                      <td>{ticket.summary}</td>
-                      <td>{ticket.sender_name}</td>
-                      <td>{formatDateTime(ticket.opened_at, locale)}</td>
                       <td>
-                        {ticket.status === 'cozuldu'
-                          ? '—'
-                          : formatWait(ticket.wait_seconds, lang)}
+                        <div className="ticket-summary-cell">{ticket.summary}</div>
                       </td>
                       <td>
-                        {assigneeLabel(ticket) || (
+                        <div className="ticket-person">{ticket.sender_name}</div>
+                      </td>
+                      <td>
+                        <div className="ticket-time">
+                          {formatDateTime(ticket.opened_at, locale)}
+                        </div>
+                      </td>
+                      <td>
+                        <div className="ticket-wait">
+                          {ticket.status === 'cozuldu'
+                            ? '—'
+                            : formatWait(ticket.wait_seconds, lang)}
+                        </div>
+                      </td>
+                      <td>
+                        {assigneeLabel(ticket) ? (
+                          <div className="ticket-person">{assigneeLabel(ticket)}</div>
+                        ) : (
                           <span className="muted">{t('unassigned')}</span>
                         )}
                       </td>
@@ -560,11 +594,11 @@ export function TicketsPage() {
                   </div>
                   <div className="ticket-card-summary">{ticket.summary}</div>
                   <div className="ticket-card-meta">
-                    <span>{formatTicketLocation(ticket, locLabels)}</span>
-                    <span>{ticket.sender_name}</span>
-                    <span>
-                      {assigneeLabel(ticket) || t('unassigned')}
+                    <span className="ticket-card-chip">
+                      {formatTicketLocation(ticket, locLabels)}
                     </span>
+                    <span>{ticket.sender_name}</span>
+                    <span>{assigneeLabel(ticket) || t('unassigned')}</span>
                     <span>
                       {ticket.status === 'cozuldu'
                         ? formatDateTime(ticket.opened_at, locale)
@@ -694,6 +728,15 @@ export function TicketsPage() {
         }}
       />
     </div>
+  );
+}
+
+function SearchIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden>
+      <circle cx="11" cy="11" r="6.5" stroke="currentColor" strokeWidth="1.8" />
+      <path d="M16.5 16.5 21 21" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+    </svg>
   );
 }
 

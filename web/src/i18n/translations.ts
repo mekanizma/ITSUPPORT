@@ -122,6 +122,7 @@ export const translations = {
       'WhatsApp grubundaki IT / BT / IT destek / IT support mesajları otomatik kayda dönüşür; AS, CR, Konferans, Lab lokasyonuna ayrılır.',
     goAllTickets: 'Tüm kayıtlara git',
 
+    ticketsCount: '{{count}} kayıt listeleniyor',
     filterOpen: 'Açık işler',
     filterMine: 'Bana atananlar',
     filterResolved: 'Çözülenler',
@@ -438,6 +439,7 @@ export const translations = {
       'IT / BT / IT support messages in the WhatsApp group become tickets automatically and are sorted into AS, CR, Conference, and Lab.',
     goAllTickets: 'Go to all tickets',
 
+    ticketsCount: '{{count}} tickets listed',
     filterOpen: 'Open work',
     filterMine: 'Assigned to me',
     filterResolved: 'Resolved',
