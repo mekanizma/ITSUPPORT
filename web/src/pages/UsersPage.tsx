@@ -29,6 +29,7 @@ export function UsersPage() {
     fullName: '',
     role: 'technician' as UserRole,
     waPhone: '',
+    waUsername: '',
   });
   const [editing, setEditing] = useState<User | null>(null);
   const [editForm, setEditForm] = useState({
@@ -36,6 +37,7 @@ export function UsersPage() {
     role: 'technician' as UserRole,
     password: '',
     waPhone: '',
+    waUsername: '',
   });
   const [pendingDelete, setPendingDelete] = useState<User | null>(null);
 
@@ -76,9 +78,17 @@ export function UsersPage() {
         body: JSON.stringify({
           ...form,
           waPhone: form.waPhone.trim() || null,
+          waUsername: form.waUsername.trim() || null,
         }),
       });
-      setForm({ email: '', password: '', fullName: '', role: 'technician', waPhone: '' });
+      setForm({
+        email: '',
+        password: '',
+        fullName: '',
+        role: 'technician',
+        waPhone: '',
+        waUsername: '',
+      });
       setShowCreate(false);
       await loadUsers();
     } catch (err) {
@@ -95,6 +105,7 @@ export function UsersPage() {
       role: user.role,
       password: '',
       waPhone: user.waPhone || '',
+      waUsername: user.waUsername || '',
     });
     setError('');
   }
@@ -112,6 +123,7 @@ export function UsersPage() {
           role: editForm.role,
           password: editForm.password.trim() || undefined,
           waPhone: editForm.waPhone.trim() || null,
+          waUsername: editForm.waUsername.trim() || null,
         }),
       });
       setEditing(null);
@@ -313,6 +325,9 @@ export function UsersPage() {
                         {u.waPhone && (
                           <div className="staff-email">WA: +{u.waPhone}</div>
                         )}
+                        {u.waUsername && (
+                          <div className="staff-email">@{u.waUsername}</div>
+                        )}
                         <div className="staff-tags">
                           <span className={`staff-role ${u.role}`}>
                             {roleLabel(u.role)}
@@ -513,8 +528,23 @@ export function UsersPage() {
                   placeholder={t('waPhonePlaceholder')}
                 />
               </label>
+              <label>
+                {t('waUsername')}
+                <input
+                  className="input"
+                  value={form.waUsername}
+                  onChange={(e) => setForm({ ...form, waUsername: e.target.value })}
+                  placeholder={t('waUsernamePlaceholder')}
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                />
+              </label>
               <p className="muted" style={{ margin: 0, fontSize: '0.85rem' }}>
                 {t('userWaPhoneHint')}
+              </p>
+              <p className="muted" style={{ margin: 0, fontSize: '0.85rem' }}>
+                {t('userWaUsernameHint')}
               </p>
               <div className="form-dialog-actions">
                 <button
@@ -601,8 +631,25 @@ export function UsersPage() {
                   placeholder={t('waPhonePlaceholder')}
                 />
               </label>
+              <label>
+                {t('waUsername')}
+                <input
+                  className="input"
+                  value={editForm.waUsername}
+                  onChange={(e) =>
+                    setEditForm({ ...editForm, waUsername: e.target.value })
+                  }
+                  placeholder={t('waUsernamePlaceholder')}
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                />
+              </label>
               <p className="muted" style={{ margin: 0, fontSize: '0.85rem' }}>
                 {t('userWaPhoneHint')}
+              </p>
+              <p className="muted" style={{ margin: 0, fontSize: '0.85rem' }}>
+                {t('userWaUsernameHint')}
               </p>
               <label>
                 {t('passwordOptional')}

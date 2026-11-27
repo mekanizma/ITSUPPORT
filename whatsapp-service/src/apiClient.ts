@@ -33,6 +33,8 @@ export const apiClient = {
     waMessageId: string;
     reactorWaId: string;
     reactorName?: string | null;
+    reactorUsername?: string | null;
+    reactorPhone?: string | null;
     reaction: string;
   }) => call('/reaction-claim', { method: 'POST', body: JSON.stringify(body) }),
 };

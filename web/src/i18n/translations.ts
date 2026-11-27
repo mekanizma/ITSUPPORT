@@ -256,15 +256,19 @@ export const translations = {
       'Açıkken kaynak gruptan oluşan her talep, ticket numarasıyla birlikte hedef gruba anında iletilir. Mesaja 👍 koyan personele talep otomatik atanır.',
     teamGroup: 'Hedef grup',
     teamThumbHint:
-      'Personelin WhatsApp numarası Kullanıcılar sayfasında kayıtlı olmalı. İlk 👍 tepkisi talebi üstlenir.',
+      'Personelin WhatsApp telefonu veya kullanıcı adı Kullanıcılar sayfasında kayıtlı olmalı. İlk 👍 tepkisi talebi üstlenir.',
     loadGroupsHint: 'Grupları yenile düğmesiyle hesap gruplarını yükleyin.',
     connectFirst: 'Önce WhatsApp bağlantısını kurun.',
     members: 'üye',
     makeSource: 'Kaynak yap',
     makeTeam: 'Hedef yap',
     waPhone: 'WhatsApp telefon',
-    userWaPhoneHint: 'Ülke kodu ile (örn. 905551234567). 👍 ile otomatik atama için gerekli.',
+    waUsername: 'WhatsApp kullanıcı adı',
+    userWaPhoneHint:
+      'Telefon (ülke kodu ile, örn. 905551234567) veya kullanıcı adı (@olmadan). 👍 ataması için en az biri gerekli.',
     waPhonePlaceholder: '90555…',
+    waUsernamePlaceholder: 'ornek.kullanici',
+    userWaUsernameHint: 'WhatsApp → Ayarlar → Kullanıcı adı. @ işareti olmadan yazın.',
     catchupWarn:
       'Bağlantı {{time}} tarihinde koptu. Kesinti sırasında gelen mesajların geri alındığı doğrulanmadı; bu aralıkta eksik kayıt olabilir.',
     dismissWarn: 'Uyarıyı kapat',
@@ -568,15 +572,19 @@ export const translations = {
       'When on, every ticket created from the source group is sent instantly to the target group with its ticket number. The first person who reacts with 👍 is assigned automatically.',
     teamGroup: 'Target group',
     teamThumbHint:
-      'Staff WhatsApp numbers must be saved on the Users page. The first 👍 claims the ticket.',
+      'Staff WhatsApp phone or username must be saved on the Users page. The first 👍 claims the ticket.',
     loadGroupsHint: 'Use Refresh groups to load account groups.',
     connectFirst: 'Connect WhatsApp first.',
     members: 'members',
     makeSource: 'Set as source',
     makeTeam: 'Set as target',
     waPhone: 'WhatsApp phone',
-    userWaPhoneHint: 'With country code (e.g. 905551234567). Required for 👍 auto-assignment.',
+    waUsername: 'WhatsApp username',
+    userWaPhoneHint:
+      'Phone (with country code, e.g. 905551234567) or username (without @). At least one is needed for 👍 assignment.',
     waPhonePlaceholder: '90555…',
+    waUsernamePlaceholder: 'example.user',
+    userWaUsernameHint: 'WhatsApp → Settings → Username. Enter without the @ sign.',
     catchupWarn:
       'Connection dropped at {{time}}. Catch-up of messages during the outage was not verified; some tickets may be missing.',
     dismissWarn: 'Dismiss warning',

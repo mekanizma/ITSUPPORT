@@ -4,12 +4,13 @@ import { z } from 'zod';
 import { query } from '../db/pool.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { normalizeWaPhone } from '../utils/phone.js';
+import { normalizeWaUsername } from '../utils/waIdentity.js';
 
 const router = Router();
 router.use(requireAuth, requireRole('admin'));
 
 const userSelect = `id, email, full_name AS "fullName", role, is_active AS "isActive",
-                    wa_phone AS "waPhone", created_at AS "createdAt"`;
+                    wa_phone AS "waPhone", wa_username AS "waUsername", created_at AS "createdAt"`;
 
 router.get('/', async (_req, res) => {
   const { rows } = await query(
@@ -26,6 +27,7 @@ const createSchema = z.object({
   fullName: z.string().min(2),
   role: z.enum(['admin', 'technician']),
   waPhone: z.string().optional().nullable(),
+  waUsername: z.string().optional().nullable(),
 });
 
 router.post('/', async (req, res) => {
@@ -35,19 +37,30 @@ router.post('/', async (req, res) => {
   }
   const { email, password, fullName, role } = parsed.data;
   const waPhone = normalizeWaPhone(parsed.data.waPhone || '') || null;
+  const rawUsername = (parsed.data.waUsername || '').trim();
+  const waUsername = rawUsername
+    ? normalizeWaUsername(rawUsername)
+    : null;
+  if (rawUsername && !waUsername) {
+    return res.status(400).json({
+      error: 'Geçersiz WhatsApp kullanıcı adı (3–30 karakter, a-z 0-9 . _).',
+    });
+  }
   const hash = await bcrypt.hash(password, 12);
   try {
     const { rows } = await query(
-      `INSERT INTO users (email, password_hash, full_name, role, wa_phone)
-       VALUES ($1, $2, $3, $4, $5)
+      `INSERT INTO users (email, password_hash, full_name, role, wa_phone, wa_username)
+       VALUES ($1, $2, $3, $4, $5, $6)
        RETURNING ${userSelect}`,
-      [email, hash, fullName, role, waPhone],
+      [email, hash, fullName, role, waPhone, waUsername],
     );
     res.status(201).json({ user: rows[0] });
   } catch (err: unknown) {
     const e = err as { code?: string };
     if (e.code === '23505') {
-      return res.status(409).json({ error: 'Bu e-posta zaten kayıtlı.' });
+      return res.status(409).json({
+        error: 'Bu e-posta veya WhatsApp kullanıcı adı zaten kayıtlı.',
+      });
     }
     throw err;
   }
@@ -60,6 +73,7 @@ router.patch('/:id', async (req, res) => {
     isActive: z.boolean().optional(),
     password: z.string().min(8).optional(),
     waPhone: z.string().optional().nullable(),
+    waUsername: z.string().optional().nullable(),
   });
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) {
@@ -117,6 +131,17 @@ router.patch('/:id', async (req, res) => {
     params.push(normalizeWaPhone(data.waPhone || '') || null);
     fields.push(`wa_phone = $${params.length}`);
   }
+  if (data.waUsername !== undefined) {
+    const rawUsername = (data.waUsername || '').trim();
+    const waUsername = rawUsername ? normalizeWaUsername(rawUsername) : null;
+    if (rawUsername && !waUsername) {
+      return res.status(400).json({
+        error: 'Geçersiz WhatsApp kullanıcı adı (3–30 karakter, a-z 0-9 . _).',
+      });
+    }
+    params.push(waUsername);
+    fields.push(`wa_username = $${params.length}`);
+  }
 
   if (!fields.length) {
     return res.status(400).json({ error: 'Güncellenecek alan yok.' });
@@ -125,14 +150,24 @@ router.patch('/:id', async (req, res) => {
   fields.push('updated_at = NOW()');
   params.push(targetId);
 
-  const { rows } = await query(
-    `UPDATE users SET ${fields.join(', ')}
-     WHERE id = $${params.length}
-     RETURNING ${userSelect}`,
-    params,
-  );
-  if (!rows[0]) return res.status(404).json({ error: 'Kullanıcı bulunamadı.' });
-  res.json({ user: rows[0] });
+  try {
+    const { rows } = await query(
+      `UPDATE users SET ${fields.join(', ')}
+       WHERE id = $${params.length}
+       RETURNING ${userSelect}`,
+      params,
+    );
+    if (!rows[0]) return res.status(404).json({ error: 'Kullanıcı bulunamadı.' });
+    res.json({ user: rows[0] });
+  } catch (err: unknown) {
+    const e = err as { code?: string };
+    if (e.code === '23505') {
+      return res.status(409).json({
+        error: 'Bu e-posta veya WhatsApp kullanıcı adı zaten kayıtlı.',
+      });
+    }
+    throw err;
+  }
 });
 
 router.delete('/:id', async (req, res) => {

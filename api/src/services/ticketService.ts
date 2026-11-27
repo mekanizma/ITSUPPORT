@@ -10,7 +10,13 @@ import {
   type TicketLocation,
 } from '../utils/itMatcher.js';
 import type { IncomingWaMessage, TicketStatus } from '../types.js';
-import { normalizeWaPhone, phonesMatch } from '../utils/phone.js';
+import { phonesMatch } from '../utils/phone.js';
+import {
+  isThumbsUpEmoji,
+  messageIdLookupCandidates,
+  normalizeWaUsername,
+  resolveReactorPhone,
+} from '../utils/waIdentity.js';
 import {
   formatSourceAssignedAckMessage,
   formatTeamNotifyMessage,
@@ -195,21 +201,21 @@ export async function saveTeamNotifyMessageId(ticketId: string, waMessageId: str
   return { ok: true as const, ticket: rows[0] };
 }
 
-function isThumbsUp(reaction: string) {
-  const value = (reaction || '').trim();
-  if (!value) return false;
-  // 👍 ve ten rengi varyantları
-  return /^👍[\u{1F3FB}-\u{1F3FF}]?$/u.test(value) || value === '👍';
-}
-
 export async function assignTicketByReaction(params: {
   waMessageId: string;
   reactorWaId: string;
   reactorName?: string | null;
+  reactorUsername?: string | null;
+  reactorPhone?: string | null;
   reaction: string;
 }) {
-  if (!isThumbsUp(params.reaction)) {
+  if (!isThumbsUpEmoji(params.reaction)) {
     return { ok: false as const, skipped: true as const, reason: 'not_thumbs_up' as const };
+  }
+
+  const idCandidates = messageIdLookupCandidates(params.waMessageId);
+  if (!idCandidates.length) {
+    return { ok: false as const, skipped: true as const, reason: 'ticket_not_found' as const };
   }
 
   const ticketRes = await query<{
@@ -218,11 +224,23 @@ export async function assignTicketByReaction(params: {
     status: TicketStatus;
     assignee_id: string | null;
     wa_message_id: string | null;
+    source_group_id: string | null;
   }>(
-    `SELECT id, ticket_number, status, assignee_id, wa_message_id
+    `SELECT id, ticket_number, status, assignee_id, wa_message_id, source_group_id
      FROM tickets
-     WHERE team_notify_wa_message_id = $1`,
-    [params.waMessageId],
+     WHERE team_notify_wa_message_id = ANY($1::text[])
+        OR EXISTS (
+             SELECT 1
+             FROM unnest($1::text[]) AS cand(id)
+             WHERE length(cand.id) >= 6
+               AND (
+                 team_notify_wa_message_id = cand.id
+                 OR team_notify_wa_message_id LIKE '%_' || cand.id
+               )
+           )
+     ORDER BY team_notify_at DESC NULLS LAST
+     LIMIT 1`,
+    [idCandidates],
   );
   const ticket = ticketRes.rows[0];
   if (!ticket) {
@@ -235,14 +253,18 @@ export async function assignTicketByReaction(params: {
     return { ok: false as const, skipped: true as const, reason: 'already_assigned' as const };
   }
 
-  const phone = normalizeWaPhone(params.reactorWaId);
+  const phone = resolveReactorPhone(params.reactorWaId, params.reactorPhone);
+  const username = normalizeWaUsername(params.reactorUsername);
+  const nameKey = params.reactorName?.trim().toLocaleLowerCase('tr-TR') || null;
+
   const users = await query<{
     id: string;
     full_name: string;
     wa_phone: string | null;
+    wa_username: string | null;
     is_active: boolean;
   }>(
-    `SELECT id, full_name, wa_phone, is_active
+    `SELECT id, full_name, wa_phone, wa_username, is_active
      FROM users
      WHERE is_active = TRUE`,
   );
@@ -252,8 +274,21 @@ export async function assignTicketByReaction(params: {
       ? users.rows.find((u) => u.wa_phone && phonesMatch(u.wa_phone, phone))
       : undefined;
 
-  if (!matched && params.reactorName?.trim()) {
-    const nameKey = params.reactorName.trim().toLocaleLowerCase('tr-TR');
+  if (!matched && username) {
+    matched = users.rows.find(
+      (u) => normalizeWaUsername(u.wa_username) === username,
+    );
+  }
+
+  // Pushname / görünen ad, kayıtlı username ile aynıysa eşle
+  if (!matched && nameKey) {
+    matched = users.rows.find((u) => {
+      const uname = normalizeWaUsername(u.wa_username);
+      return uname && uname === normalizeWaUsername(nameKey);
+    });
+  }
+
+  if (!matched && nameKey) {
     matched = users.rows.find(
       (u) => u.full_name.trim().toLocaleLowerCase('tr-TR') === nameKey,
     );
@@ -265,11 +300,15 @@ export async function assignTicketByReaction(params: {
        VALUES ($1, 'reaksiyon', $2, $3)`,
       [
         ticket.id,
-        `👍 tepkisi geldi ancak eşleşen personel bulunamadı (${params.reactorName || params.reactorWaId}). Kullanıcıya WhatsApp telefonu ekleyin.`,
+        `👍 tepkisi geldi ancak eşleşen personel bulunamadı (${params.reactorName || params.reactorUsername || params.reactorWaId}). Kullanıcıya WhatsApp telefonu veya kullanıcı adı ekleyin.`,
         JSON.stringify({
           reactorWaId: params.reactorWaId,
           reactorName: params.reactorName || null,
+          reactorUsername: params.reactorUsername || null,
+          reactorPhone: phone,
           reaction: params.reaction,
+          waMessageId: params.waMessageId,
+          idCandidates,
         }),
       ],
     );
@@ -320,6 +359,7 @@ export async function assignTicketByReaction(params: {
       assigneeName: matched.full_name,
       ticketNumber: ticket.ticket_number,
       sourceWaMessageId: ticket.wa_message_id,
+      sourceGroupId: ticket.source_group_id,
       sourceAck: {
         text: formatSourceAssignedAckMessage({
           assigneeName: matched.full_name,

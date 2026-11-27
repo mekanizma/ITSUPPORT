@@ -4,8 +4,16 @@ declare module 'whatsapp-web.js' {
     initialize(): Promise<void>;
     destroy(): Promise<void>;
     getChats(): Promise<Chat[]>;
-    sendMessage(chatId: string, content: string): Promise<unknown>;
+    sendMessage(
+      chatId: string,
+      content: string,
+      options?: { quotedMessageId?: string },
+    ): Promise<unknown>;
     getMessageById(messageId: string): Promise<Message | null>;
+    getContactById?(contactId: string): Promise<unknown>;
+    getContactLidAndPhone?(
+      userIds: string[],
+    ): Promise<Array<{ lid?: string; pn?: string }>>;
     on(event: string, handler: (...args: any[]) => void): void;
     info?: { wid?: { user?: string } };
   }

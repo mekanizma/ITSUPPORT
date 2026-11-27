@@ -27,6 +27,7 @@ export interface User {
   role: UserRole;
   isActive?: boolean;
   waPhone?: string | null;
+  waUsername?: string | null;
 }
 
 export interface UserGroupMember {

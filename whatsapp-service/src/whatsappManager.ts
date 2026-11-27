@@ -640,52 +640,192 @@ class WhatsappManager {
   private isThumbsUp(reaction: string) {
     const value = (reaction || '').trim();
     if (!value) return false;
-    return /^👍[\u{1F3FB}-\u{1F3FF}]?$/u.test(value);
+    const normalized = value.replace(/\uFE0F/g, '').replace(/\u200D/g, '').trim();
+    if (/^👍[\u{1F3FB}-\u{1F3FF}]?$/u.test(normalized)) return true;
+    if (normalized === '+1' || normalized.toLowerCase() === 'thumbsup') return true;
+    const points = [...normalized].map((ch) => ch.codePointAt(0) || 0);
+    return points.includes(0x1f44d) && points.length <= 2;
   }
 
-  private async handleReaction(reaction: {
-    reaction: string;
-    msgId?: { _serialized?: string; id?: string; remote?: string; fromMe?: boolean };
-    senderId: string;
-    timestamp?: number;
-  }) {
-    if (!this.teamGroupEnabled || !this.teamGroupId) return;
-    if (!this.isThumbsUp(reaction.reaction)) return;
-
-    const waMessageId = reaction.msgId?._serialized;
-    if (!waMessageId) return;
-
-    // Kendi hesabımızın tepkisini yok say
-    const myUser = this.client?.info?.wid?.user;
-    const senderDigits = String(reaction.senderId || '').replace(/@.+$/, '').replace(/\D+/g, '');
-    if (myUser && senderDigits && senderDigits === String(myUser).replace(/\D+/g, '')) {
-      return;
+  private serializeReactionMsgId(
+    msgId?: {
+      _serialized?: string;
+      $1?: string;
+      id?: string;
+      remote?: string;
+      fromMe?: boolean;
+      _serialized_?: string;
+    } | string | null,
+  ): string | null {
+    if (!msgId) return null;
+    if (typeof msgId === 'string') return msgId.trim() || null;
+    const direct =
+      msgId._serialized ||
+      msgId.$1 ||
+      (msgId as { _serialized_?: string })._serialized_;
+    if (direct) return String(direct);
+    if (msgId.remote && msgId.id != null) {
+      return `${msgId.fromMe ? 'true' : 'false'}_${msgId.remote}_${msgId.id}`;
     }
+    return null;
+  }
 
+  private normalizeUsername(raw: string | null | undefined): string | null {
+    if (!raw) return null;
+    const value = String(raw)
+      .trim()
+      .replace(/^@+/, '')
+      .toLocaleLowerCase('en-US');
+    if (value.length < 3 || value.length > 30) return null;
+    if (!/^[a-z0-9._]+$/.test(value)) return null;
+    return value;
+  }
+
+  private async resolveReactor(senderId: string): Promise<{
+    reactorWaId: string;
+    reactorName: string | null;
+    reactorUsername: string | null;
+    reactorPhone: string | null;
+  }> {
     let reactorName: string | null = null;
+    let reactorUsername: string | null = null;
+    let reactorPhone: string | null = null;
+    let reactorWaId = senderId;
+
     try {
       if (this.client) {
-        const contact = await (
+        const contact = (await (
           this.client as WaClient & {
             getContactById: (id: string) => Promise<{
               pushname?: string;
               name?: string;
               number?: string;
+              username?: string;
+              id?: { _serialized?: string; user?: string; $1?: string };
             }>;
           }
-        ).getContactById(reaction.senderId);
+        ).getContactById(senderId)) as {
+          pushname?: string;
+          name?: string;
+          number?: string;
+          username?: string;
+          id?: { _serialized?: string; user?: string; $1?: string };
+        };
+
         reactorName = contact.pushname || contact.name || contact.number || null;
+        reactorUsername =
+          this.normalizeUsername(contact.username) ||
+          this.normalizeUsername(contact.pushname) ||
+          null;
+        const numberDigits = String(contact.number || '')
+          .replace(/@.+$/, '')
+          .replace(/\D+/g, '');
+        if (numberDigits.length >= 7) {
+          reactorPhone = numberDigits;
+          reactorWaId = `${numberDigits}@c.us`;
+        } else {
+          const idSerialized =
+            contact.id?._serialized || contact.id?.$1 || contact.id?.user || '';
+          const idDigits = String(idSerialized)
+            .replace(/@.+$/, '')
+            .replace(/\D+/g, '');
+          if (idDigits.length >= 7) {
+            reactorPhone = idDigits;
+            reactorWaId = `${idDigits}@c.us`;
+          }
+        }
       }
     } catch {
-      // isim alınamazsa telefon ile eşleştirilir
+      // contact çözülemezse senderId ile devam
     }
+
+    // LID → telefon eşlemesi (yeni whatsapp-web.js)
+    if (
+      (!reactorPhone || String(senderId).includes('@lid')) &&
+      this.client &&
+      typeof (this.client as WaClient & {
+        getContactLidAndPhone?: (ids: string[]) => Promise<Array<{ lid?: string; pn?: string }>>;
+      }).getContactLidAndPhone === 'function'
+    ) {
+      try {
+        const mapped = await (
+          this.client as WaClient & {
+            getContactLidAndPhone: (
+              ids: string[],
+            ) => Promise<Array<{ lid?: string; pn?: string }>>;
+          }
+        ).getContactLidAndPhone([senderId]);
+        const pnDigits = String(mapped?.[0]?.pn || '')
+          .replace(/@.+$/, '')
+          .replace(/\D+/g, '');
+        if (pnDigits.length >= 7) {
+          reactorPhone = pnDigits;
+          reactorWaId = `${pnDigits}@c.us`;
+        }
+      } catch {
+        // yok say
+      }
+    }
+
+    if (!reactorPhone) {
+      const senderDigits = String(senderId)
+        .replace(/@.+$/, '')
+        .replace(/\D+/g, '');
+      if (senderDigits.length >= 7) reactorPhone = senderDigits;
+    }
+
+    return { reactorWaId, reactorName, reactorUsername, reactorPhone };
+  }
+
+  private async handleReaction(reaction: {
+    reaction: string;
+    msgId?: {
+      _serialized?: string;
+      $1?: string;
+      id?: string;
+      remote?: string;
+      fromMe?: boolean;
+    };
+    senderId: string;
+    timestamp?: number;
+  }) {
+    const emoji = (reaction.reaction || '').trim();
+    if (!emoji) return; // tepki kaldırıldı
+    if (!this.isThumbsUp(emoji)) {
+      console.log(`[wa] reaksiyon yok sayıldı (👍 değil): ${JSON.stringify(emoji)}`);
+      return;
+    }
+
+    const waMessageId = this.serializeReactionMsgId(reaction.msgId);
+    if (!waMessageId) {
+      console.warn(
+        '[wa] 👍 geldi ama mesaj id okunamadı',
+        JSON.stringify(reaction.msgId || null),
+      );
+      return;
+    }
+
+    const identity = await this.resolveReactor(reaction.senderId);
+
+    // Kendi hesabımızın tepkisini yok say
+    const myUser = this.client?.info?.wid?.user;
+    const myDigits = String(myUser || '').replace(/\D+/g, '');
+    if (myDigits && identity.reactorPhone && identity.reactorPhone === myDigits) {
+      return;
+    }
+
+    console.log(
+      `[wa] 👍 alındı msg=${waMessageId} sender=${reaction.senderId} phone=${identity.reactorPhone || '-'} user=${identity.reactorUsername || '-'} name=${identity.reactorName || '-'}`,
+    );
 
     try {
       const result = (await apiClient.reactionClaim({
         waMessageId,
-        reactorWaId: reaction.senderId,
-        reactorName,
-        reaction: reaction.reaction,
+        reactorWaId: identity.reactorWaId,
+        reactorName: identity.reactorName,
+        reactorUsername: identity.reactorUsername,
+        reactorPhone: identity.reactorPhone,
+        reaction: emoji,
       })) as {
         ok?: boolean;
         skipped?: boolean;
@@ -693,6 +833,7 @@ class WhatsappManager {
         ticketNumber?: string;
         assigneeName?: string;
         sourceWaMessageId?: string | null;
+        sourceGroupId?: string | null;
         sourceAck?: { text?: string };
       };
 
@@ -703,8 +844,12 @@ class WhatsappManager {
         await this.replySourceAssignedAck(result);
       } else if (result.reason === 'user_not_matched') {
         console.warn(
-          `[wa] 👍 geldi ama personel eşleşmedi (${reactorName || reaction.senderId}) ticket=${result.ticketNumber || '-'}`,
+          `[wa] 👍 geldi ama personel eşleşmedi (${identity.reactorUsername || identity.reactorName || reaction.senderId}) ticket=${result.ticketNumber || '-'}`,
         );
+      } else if (result.reason === 'ticket_not_found') {
+        console.warn(`[wa] 👍 için ticket bulunamadı msg=${waMessageId}`);
+      } else if (result.skipped) {
+        console.log(`[wa] 👍 atlandı: ${result.reason || 'skipped'}`);
       }
     } catch (err) {
       console.error('Reaksiyon atama hatası:', (err as Error).message);
@@ -714,23 +859,55 @@ class WhatsappManager {
   private async replySourceAssignedAck(result: {
     ticketNumber?: string;
     sourceWaMessageId?: string | null;
+    sourceGroupId?: string | null;
     sourceAck?: { text?: string };
   }) {
     const text = result.sourceAck?.text?.trim();
+    if (!this.client || !text) return;
+
     const sourceMsgId = result.sourceWaMessageId;
-    if (!this.client || !text || !sourceMsgId) return;
+    if (sourceMsgId) {
+      try {
+        const original = await this.client.getMessageById(sourceMsgId);
+        if (original) {
+          await original.reply(text);
+          console.log(
+            `[wa] kaynak gruba atama reply gönderildi ${result.ticketNumber || ''}`,
+          );
+          return;
+        }
+      } catch (err) {
+        console.warn(
+          'getMessageById/reply başarısız, quoted fallback denenecek:',
+          (err as Error).message,
+        );
+      }
+    }
+
+    const groupId = result.sourceGroupId || this.sourceGroupId;
+    if (!groupId) {
+      console.warn(
+        `[wa] kaynak gruba atama reply atlandı (grup yok) ticket=${result.ticketNumber || '-'}`,
+      );
+      return;
+    }
 
     try {
-      const original = await this.client.getMessageById(sourceMsgId);
-      if (!original) {
-        console.warn(
-          `[wa] kaynak mesaj bulunamadı, atama reply atlandı ticket=${result.ticketNumber || '-'}`,
-        );
-        return;
-      }
-      await original.reply(text);
+      await (
+        this.client as WaClient & {
+          sendMessage: (
+            chatId: string,
+            content: string,
+            options?: { quotedMessageId?: string },
+          ) => Promise<unknown>;
+        }
+      ).sendMessage(
+        groupId,
+        text,
+        sourceMsgId ? { quotedMessageId: sourceMsgId } : undefined,
+      );
       console.log(
-        `[wa] kaynak gruba atama reply gönderildi ${result.ticketNumber || ''}`,
+        `[wa] kaynak gruba atama mesajı gönderildi (fallback) ${result.ticketNumber || ''}`,
       );
     } catch (err) {
       console.error(

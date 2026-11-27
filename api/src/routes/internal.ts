@@ -104,6 +104,8 @@ const reactionSchema = z.object({
   waMessageId: z.string().min(1),
   reactorWaId: z.string().min(1),
   reactorName: z.string().optional().nullable(),
+  reactorUsername: z.string().optional().nullable(),
+  reactorPhone: z.string().optional().nullable(),
   reaction: z.string(),
 });
 
