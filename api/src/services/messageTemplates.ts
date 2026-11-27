@@ -4,13 +4,6 @@ export function ticketLink(ticketId: string) {
   return `${env.APP_PUBLIC_URL}/tickets/${ticketId}`;
 }
 
-export function formatSourceAckMessage(params: { ticketNumber: string }) {
-  return [
-    `TR: Talebiniz alınmıştır. Talep no: ${params.ticketNumber}`,
-    `EN: Your request has been received. Ticket no: ${params.ticketNumber}`,
-  ].join('\n');
-}
-
 export function formatSourceAssignedAckMessage(params: {
   assigneeName: string;
   ticketNumber?: string;

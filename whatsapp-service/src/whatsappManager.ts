@@ -576,7 +576,6 @@ class WhatsappManager {
         created?: boolean;
         reason?: string;
         ticket?: { ticket_number?: string };
-        ack?: { text?: string };
         notify?: {
           skipped?: boolean;
           teamGroupId?: string;
@@ -587,16 +586,6 @@ class WhatsappManager {
 
       if (result.created) {
         console.log('[wa] destek kaydı oluşturuldu');
-        if (result.ack?.text) {
-          try {
-            await message.reply(result.ack.text);
-            console.log(
-              `[wa] kaynak gruba onay reply gönderildi ${result.ticket?.ticket_number || ''}`,
-            );
-          } catch (err) {
-            console.error('Kaynak gruba reply gönderilemedi:', (err as Error).message);
-          }
-        }
       } else {
         console.log(`[wa] kayıt açılmadı: ${result.reason || 'bilinmiyor'}`);
       }

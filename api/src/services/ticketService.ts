@@ -12,7 +12,6 @@ import {
 import type { IncomingWaMessage, TicketStatus } from '../types.js';
 import { normalizeWaPhone, phonesMatch } from '../utils/phone.js';
 import {
-  formatSourceAckMessage,
   formatSourceAssignedAckMessage,
   formatTeamNotifyMessage,
 } from './messageTemplates.js';
@@ -137,9 +136,6 @@ export async function processIncomingMessage(msg: IncomingWaMessage) {
       created: true as const,
       ticket,
       notify,
-      ack: {
-        text: formatSourceAckMessage({ ticketNumber: String(ticket.ticket_number) }),
-      },
     };
   } catch (err) {
     await client.query('ROLLBACK');
