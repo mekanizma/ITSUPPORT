@@ -8,7 +8,7 @@ import { useI18n } from '../i18n/I18nContext';
 export function LoginPage() {
   const { user, login } = useAuth();
   const { t } = useI18n();
-  const [email, setEmail] = useState('admin@universite.edu.tr');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
