@@ -98,6 +98,51 @@ export function formatAssignmentEmail(params: {
   return { subject, text, html };
 }
 
+export function formatGroupAssignmentEmail(params: {
+  ticketNumber: string;
+  summary: string;
+  ticketId: string;
+  groupName: string;
+  actorName?: string | null;
+}) {
+  const link = ticketLink(params.ticketId);
+  const subject = `[IT] Grubunuza atandı / Assigned to your group: ${params.ticketNumber}`;
+  const text = [
+    `Merhaba / Hello,`,
+    '',
+    `"${params.groupName}" grubuna bir destek talebi atandı / A support ticket was assigned to the "${params.groupName}" group.`,
+    '',
+    `Talep no / Ticket no: ${params.ticketNumber}`,
+    `Özet / Summary: ${params.summary}`,
+    `Grup / Group: ${params.groupName}`,
+    params.actorName ? `Atayan / Assigned by: ${params.actorName}` : null,
+    `Panel: ${link}`,
+    '',
+    'IT Destek / IT Support',
+  ]
+    .filter((line) => line !== null)
+    .join('\n');
+
+  const html = `
+    <p>Merhaba / Hello,</p>
+    <p><strong>${escapeHtml(params.groupName)}</strong> grubuna bir destek talebi atandı /
+    A support ticket was assigned to the <strong>${escapeHtml(params.groupName)}</strong> group.</p>
+    <p>
+      <strong>Talep no / Ticket no:</strong> ${escapeHtml(params.ticketNumber)}<br/>
+      <strong>Özet / Summary:</strong> ${escapeHtml(params.summary)}<br/>
+      <strong>Grup / Group:</strong> ${escapeHtml(params.groupName)}
+      ${
+        params.actorName
+          ? `<br/><strong>Atayan / Assigned by:</strong> ${escapeHtml(params.actorName)}`
+          : ''
+      }
+    </p>
+    <p><a href="${escapeHtml(link)}">Panel</a></p>
+  `;
+
+  return { subject, text, html };
+}
+
 export function formatStaleTicketEmail(params: {
   ticketNumber: string;
   summary: string;

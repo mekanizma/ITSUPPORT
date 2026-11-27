@@ -24,6 +24,7 @@ import {
 import {
   markStaffAction,
   notifyAssigneeAssigned,
+  notifyGroupAssigned,
   notifySourceGroupAssigned,
 } from './notificationService.js';
 
@@ -582,6 +583,7 @@ export async function assignTicket(params: {
   let note = 'Atama kaldırıldı';
 
   let assigneeName: string | null = null;
+  let groupName: string | null = null;
   if (hasUser) {
     const user = await query<{ id: string; full_name: string; is_active: boolean }>(
       'SELECT id, full_name, is_active FROM users WHERE id = $1',
@@ -602,6 +604,7 @@ export async function assignTicket(params: {
       return { ok: false as const, error: 'Atanacak grup bulunamadı.', code: 404 };
     }
     groupId = group.rows[0].id;
+    groupName = group.rows[0].name;
     note = `Gruba atandı: ${group.rows[0].name}`;
   }
 
@@ -664,19 +667,31 @@ export async function assignTicket(params: {
       }).catch((err) =>
         console.error('[wa] panel atama reply:', (err as Error).message),
       );
-    } else if (groupId && note.startsWith('Gruba atandı:')) {
-      const groupLabel = note.replace(/^Gruba atandı:\s*/, '').trim();
-      if (groupLabel) {
-        void notifySourceGroupAssigned({
-          sourceType: rows[0].source_type as string | null,
-          waMessageId: rows[0].wa_message_id as string | null,
-          sourceGroupId: rows[0].source_group_id as string | null,
-          ticketNumber: String(rows[0].ticket_number),
-          assigneeName: groupLabel,
-        }).catch((err) =>
-          console.error('[wa] panel grup atama reply:', (err as Error).message),
-        );
-      }
+    } else if (groupId && groupName) {
+      const actor = await query<{ full_name: string }>(
+        'SELECT full_name FROM users WHERE id = $1',
+        [actorId],
+      );
+      void notifyGroupAssigned({
+        ticketId,
+        ticketNumber: String(rows[0].ticket_number),
+        summary: String(rows[0].summary),
+        groupId,
+        groupName,
+        actorName: actor.rows[0]?.full_name || null,
+      }).catch((err) =>
+        console.error('[mail] grup atama bildirimi:', (err as Error).message),
+      );
+
+      void notifySourceGroupAssigned({
+        sourceType: rows[0].source_type as string | null,
+        waMessageId: rows[0].wa_message_id as string | null,
+        sourceGroupId: rows[0].source_group_id as string | null,
+        ticketNumber: String(rows[0].ticket_number),
+        assigneeName: groupName,
+      }).catch((err) =>
+        console.error('[wa] panel grup atama reply:', (err as Error).message),
+      );
     }
 
     return { ok: true as const, ticket: rows[0] };

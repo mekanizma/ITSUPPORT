@@ -3,6 +3,7 @@ import { env } from '../config/env.js';
 import { sendMail, isEmailConfigured } from './emailService.js';
 import {
   formatAssignmentEmail,
+  formatGroupAssignmentEmail,
   formatSourceAssignedAckMessage,
   formatStaleTicketEmail,
   formatTeamRemindMessage,
@@ -61,6 +62,59 @@ export async function notifyAssigneeAssigned(params: {
     text: mail.text,
     html: mail.html,
   });
+}
+
+/** Panelden gruba atanınca gruptaki tüm aktif üyelere e-posta. */
+export async function notifyGroupAssigned(params: {
+  ticketId: string;
+  ticketNumber: string;
+  summary: string;
+  groupId: string;
+  groupName: string;
+  actorName?: string | null;
+}) {
+  if (!isEmailConfigured()) {
+    console.warn('[mail] SMTP yok; grup atama e-postası atlandı');
+    return { sent: 0 };
+  }
+
+  const members = await query<{ email: string; full_name: string }>(
+    `SELECT u.email, u.full_name
+     FROM user_group_members m
+     JOIN users u ON u.id = m.user_id
+     WHERE m.group_id = $1
+       AND u.is_active = TRUE
+       AND u.email IS NOT NULL
+       AND btrim(u.email) <> ''`,
+    [params.groupId],
+  );
+
+  const emails = [
+    ...new Set(members.rows.map((m) => m.email.trim()).filter(Boolean)),
+  ];
+  if (!emails.length) {
+    console.warn(
+      `[mail] grup atama: üyede e-posta yok group=${params.groupName}`,
+    );
+    return { sent: 0 };
+  }
+
+  const mail = formatGroupAssignmentEmail({
+    ticketNumber: params.ticketNumber,
+    summary: params.summary,
+    ticketId: params.ticketId,
+    groupName: params.groupName,
+    actorName: params.actorName,
+  });
+
+  const result = await sendMail({
+    to: emails,
+    subject: mail.subject,
+    text: mail.text,
+    html: mail.html,
+  });
+
+  return { sent: result.ok ? emails.length : 0 };
 }
 
 /** WhatsApp kaynaklı talep panelden atanınca dinlenen gruba reply. */
