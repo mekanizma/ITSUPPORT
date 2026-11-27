@@ -109,7 +109,11 @@ const server = app.listen(config.PORT, async () => {
   console.log(`WhatsApp servisi: http://127.0.0.1:${config.PORT}`);
   console.log(`Oturum klasörü: ${config.SESSION_PATH}`);
   await whatsappManager.reloadConfig();
-  console.log('Panelden Bağlan düğmesiyle QR oluşturun.');
+  try {
+    await whatsappManager.autoConnectIfSession();
+  } catch (err) {
+    console.error('Otomatik bağlanma başarısız:', (err as Error).message);
+  }
 });
 
 server.on('error', (err: NodeJS.ErrnoException) => {

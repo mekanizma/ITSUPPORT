@@ -14,6 +14,7 @@ declare module 'whatsapp-web.js' {
     getContactLidAndPhone?(
       userIds: string[],
     ): Promise<Array<{ lid?: string; pn?: string }>>;
+    getState(): Promise<'CONNECTED' | 'OPENING' | 'PAIRING' | 'TIMEOUT' | 'CONFLICT' | 'UNPAIRED' | 'UNLAUNCHED' | null>;
     on(event: string, handler: (...args: any[]) => void): void;
     info?: { wid?: { user?: string } };
   }

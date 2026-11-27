@@ -59,6 +59,14 @@ class WhatsappManager {
   private lastError: string | null = null;
   private bootGeneration = 0;
   private clientId = 'itdestek';
+  private intentionalDisconnect = false;
+  private reconnectAttempt = 0;
+  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private keepAliveTimer: ReturnType<typeof setInterval> | null = null;
+  private readonly keepAliveMs = Number(process.env.WHATSAPP_KEEPALIVE_MS ?? 240_000);
+  private readonly maxReconnectAttempts = Number(
+    process.env.WHATSAPP_RECONNECT_MAX ?? 8,
+  );
 
   getState() {
     return {
@@ -70,7 +78,19 @@ class WhatsappManager {
       sessionInvalid: this.status === 'bagli_degil' && !this.hasSessionFiles(),
       lastError: this.lastError,
       reachable: true,
+      reconnectAttempt: this.reconnectAttempt,
     };
+  }
+
+  /** Servis açılışında kalıcı oturum varsa otomatik bağlan. */
+  async autoConnectIfSession() {
+    if (!this.hasSessionFiles()) {
+      console.log('Kayıtlı WhatsApp oturumu yok; panelden Bağlan gerekli.');
+      return this.getState();
+    }
+    if (this.status === 'baglandi' || this.starting) return this.getState();
+    console.log('Kayıtlı oturum bulundu; otomatik bağlanılıyor…');
+    return this.connect({ force: true });
   }
 
   private sessionDir() {
@@ -146,6 +166,8 @@ class WhatsappManager {
       return this.getState();
     }
 
+    this.intentionalDisconnect = false;
+    this.clearReconnectTimer();
     this.starting = true;
     this.lastError = null;
     this.qrDataUrl = null;
@@ -158,6 +180,9 @@ class WhatsappManager {
       await this.killSessionChrome();
       await new Promise((r) => setTimeout(r, 800));
       this.clearSessionFiles();
+      this.reconnectAttempt = 0;
+    } else {
+      this.clearChromeLocks();
     }
 
     // initialize() hazır olana kadar sürebilir; HTTP cevabını bloklamamak için
@@ -232,6 +257,7 @@ class WhatsappManager {
         ? headlessEnv !== 'false' && headlessEnv !== '0'
         : process.env.NODE_ENV === 'production';
 
+    // --single-process / disable-background-networking canlıda kopmalara yol açabiliyor.
     const puppeteerArgs = [
       '--no-sandbox',
       '--disable-setuid-sandbox',
@@ -241,13 +267,10 @@ class WhatsappManager {
       '--disable-extensions',
       '--disable-component-extensions-with-background-pages',
       '--disable-default-apps',
-      '--disable-background-networking',
       '--mute-audio',
       '--no-default-browser-check',
       '--no-first-run',
-      '--no-zygote',
-      '--single-process',
-      '--disable-features=site-per-process,TranslateUI,BlinkGenPropertyTrees',
+      '--disable-features=TranslateUI,BlinkGenPropertyTrees',
       '--disable-blink-features=AutomationControlled',
       '--window-size=900,700',
       '--window-position=40,40',
@@ -339,6 +362,8 @@ class WhatsappManager {
       this.connectedPhone = this.client?.info?.wid?.user ?? null;
       this.starting = false;
       this.lastError = null;
+      this.reconnectAttempt = 0;
+      this.clearReconnectTimer();
 
       let catchupUnverified = false;
       if (this.disconnectAt) {
@@ -348,12 +373,15 @@ class WhatsappManager {
 
       await this.safeStatus('baglandi', this.connectedPhone, catchupUnverified);
       await this.reloadConfig();
+      this.startKeepAlive();
       void this.minimizeBrowserWindow();
       console.log('WhatsApp bağlantısı hazır. Eski sohbet geçmişi içe aktarılmıyor.');
     });
 
     client.on('auth_failure', async () => {
       console.error('WhatsApp oturumu geçersiz. Yeniden QR okutma gerekli.');
+      this.stopKeepAlive();
+      this.clearReconnectTimer();
       this.clearSessionFiles();
       this.status = 'baglanti_koptu';
       this.qrDataUrl = null;
@@ -365,13 +393,32 @@ class WhatsappManager {
 
     client.on('disconnected', async (reason: string) => {
       console.warn('WhatsApp bağlantısı koptu:', reason);
-      this.status = 'baglanti_koptu';
+      this.stopKeepAlive();
       this.qrDataUrl = null;
       this.listening = false;
       this.disconnectAt = Date.now();
       this.starting = false;
       this.lastError = `Bağlantı koptu: ${reason}`;
-      await this.safeStatus('baglanti_koptu', null, true, reason || 'disconnected');
+
+      const normalized = String(reason || '').toUpperCase();
+      if (this.intentionalDisconnect) {
+        this.status = 'bagli_degil';
+        await this.safeStatus('bagli_degil', null, true, reason || 'disconnect');
+        return;
+      }
+
+      // Telefondan cihaz çıkarıldıysa oturumu temizle; QR gerekir.
+      if (normalized.includes('LOGOUT')) {
+        this.clearSessionFiles();
+        this.status = 'baglanti_koptu';
+        this.lastError = 'WhatsApp oturumu telefondan kapatıldı. Yeniden QR okutun.';
+        await this.safeStatus('baglanti_koptu', null, true, reason || 'LOGOUT');
+        return;
+      }
+
+      this.status = 'baglaniyor';
+      await this.safeStatus('baglaniyor', null, true, `reconnect:${reason || 'disconnected'}`);
+      this.scheduleReconnect(reason || 'disconnected');
     });
 
     client.on('message_create', (message: WaMessage) => {
@@ -392,6 +439,9 @@ class WhatsappManager {
   }
 
   async disconnect() {
+    this.intentionalDisconnect = true;
+    this.stopKeepAlive();
+    this.clearReconnectTimer();
     this.listening = false;
     await this.destroyClient();
     this.status = 'bagli_degil';
@@ -399,11 +449,16 @@ class WhatsappManager {
     this.connectedPhone = null;
     this.starting = false;
     this.lastError = null;
+    this.reconnectAttempt = 0;
     await this.safeStatus('bagli_degil');
     return this.getState();
   }
 
   async resetAndConnect() {
+    this.intentionalDisconnect = true;
+    this.stopKeepAlive();
+    this.clearReconnectTimer();
+    this.reconnectAttempt = 0;
     await this.destroyClient();
     await this.killSessionChrome();
     await new Promise((r) => setTimeout(r, 1000));
@@ -418,6 +473,104 @@ class WhatsappManager {
     this.lastError = null;
     await this.safeStatus('bagli_degil');
     return this.connect({ force: true, clearSession: false });
+  }
+
+  private scheduleReconnect(reason: string) {
+    if (this.intentionalDisconnect) return;
+    this.clearReconnectTimer();
+
+    if (this.reconnectAttempt >= this.maxReconnectAttempts) {
+      console.error(
+        `WhatsApp yeniden bağlanma denemeleri tükendi (${this.maxReconnectAttempts}). Manuel Bağlan gerekli.`,
+      );
+      this.status = 'baglanti_koptu';
+      this.lastError = `Yeniden bağlanılamadı (${reason}). Panelden Bağlan'a basın.`;
+      void this.safeStatus('baglanti_koptu', null, true, `reconnect_exhausted:${reason}`);
+      return;
+    }
+
+    const attempt = this.reconnectAttempt + 1;
+    this.reconnectAttempt = attempt;
+    const delayMs = Math.min(60_000, 2_000 * 2 ** (attempt - 1));
+    console.log(
+      `WhatsApp ${delayMs}ms sonra yeniden bağlanacak (deneme ${attempt}/${this.maxReconnectAttempts}, sebep: ${reason})`,
+    );
+
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null;
+      if (this.intentionalDisconnect) return;
+      if (this.status === 'baglandi' || this.starting) return;
+      void this.connect({ force: true }).catch((err) => {
+        console.error('Yeniden bağlanma hatası:', (err as Error).message);
+        this.scheduleReconnect((err as Error).message || reason);
+      });
+    }, delayMs);
+  }
+
+  private clearReconnectTimer() {
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+  }
+
+  private startKeepAlive() {
+    this.stopKeepAlive();
+    if (!Number.isFinite(this.keepAliveMs) || this.keepAliveMs <= 0) return;
+
+    this.keepAliveTimer = setInterval(() => {
+      void this.runKeepAlive();
+    }, this.keepAliveMs);
+  }
+
+  private stopKeepAlive() {
+    if (this.keepAliveTimer) {
+      clearInterval(this.keepAliveTimer);
+      this.keepAliveTimer = null;
+    }
+  }
+
+  private async runKeepAlive() {
+    if (this.intentionalDisconnect || this.starting) return;
+    if (this.status !== 'baglandi' || !this.client) return;
+
+    try {
+      const state = await this.client.getState();
+      if (state !== 'CONNECTED') {
+        console.warn(`WhatsApp keepalive: beklenmeyen durum ${state}`);
+        this.stopKeepAlive();
+        this.status = 'baglaniyor';
+        this.disconnectAt = Date.now();
+        this.lastError = `Keepalive: ${state ?? 'null'}`;
+        await this.safeStatus('baglaniyor', null, true, `keepalive:${state ?? 'null'}`);
+        this.scheduleReconnect(`keepalive:${state ?? 'null'}`);
+      }
+    } catch (err) {
+      console.warn('WhatsApp keepalive hatası:', (err as Error).message);
+      this.stopKeepAlive();
+      this.status = 'baglaniyor';
+      this.disconnectAt = Date.now();
+      this.lastError = `Keepalive hata: ${(err as Error).message}`;
+      await this.safeStatus(
+        'baglaniyor',
+        null,
+        true,
+        `keepalive_error:${(err as Error).message}`,
+      );
+      this.scheduleReconnect((err as Error).message || 'keepalive');
+    }
+  }
+
+  private clearChromeLocks() {
+    const dir = this.sessionDir();
+    if (!fs.existsSync(dir)) return;
+    for (const name of ['SingletonLock', 'SingletonCookie', 'SingletonSocket']) {
+      try {
+        fs.rmSync(path.join(dir, name), { force: true });
+      } catch {
+        // yoksay
+      }
+    }
   }
 
   private async killSessionChrome() {
