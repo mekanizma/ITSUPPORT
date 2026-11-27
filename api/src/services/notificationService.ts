@@ -133,11 +133,14 @@ export async function notifyWhatsappDisconnected(params: {
      WHERE role = 'admin' AND is_active = TRUE
        AND email IS NOT NULL AND btrim(email) <> ''`,
   );
+  // Kopma bildirimi her durumda btdestek@final.edu.tr adresine gider.
   const emails = [
     ...new Set(
-      [env.ESCALATION_EMAIL, ...admins.rows.map((a) => a.email.trim())].filter(
-        Boolean,
-      ),
+      [
+        'btdestek@final.edu.tr',
+        env.ESCALATION_EMAIL,
+        ...admins.rows.map((a) => a.email.trim()),
+      ].filter(Boolean),
     ),
   ];
   if (!emails.length) return { sent: false as const };

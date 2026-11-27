@@ -39,12 +39,12 @@ export async function updateConnectionStatus(params: {
     ],
   );
 
-  // Geçici "baglaniyor" denemeleri e-posta göndermez; yalnızca kalıcı kopmada bildir.
-  const wasLive =
-    previous?.connection_status === 'baglandi' ||
-    previous?.connection_status === 'baglaniyor';
-  const unexpectedDrop = params.status === 'baglanti_koptu';
-  if (wasLive && unexpectedDrop) {
+  // Bağlıyken kopunca (otomatik yeniden bağlanma dahil) her zaman bildir.
+  // baglaniyor → baglanti_koptu için ikinci mail atılmaz.
+  const wasConnected = previous?.connection_status === 'baglandi';
+  const dropWhileConnected =
+    params.status === 'baglanti_koptu' || params.status === 'baglaniyor';
+  if (wasConnected && dropWhileConnected) {
     void notifyWhatsappDisconnected({
       reason: params.reason,
       connectedPhone:
