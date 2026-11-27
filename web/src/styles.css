@@ -522,6 +522,10 @@ code,
   min-width: 0;
 }
 
+.panel.tickets-board {
+  overflow: visible;
+}
+
 .panel-header {
   display: flex;
   flex-wrap: wrap;
@@ -684,18 +688,14 @@ code,
 }
 
 .location-menu-panel {
-  position: absolute;
-  top: calc(100% + 6px);
-  left: 0;
-  right: 0;
-  z-index: 40;
-  max-height: min(360px, 60vh);
+  position: fixed;
+  z-index: 70;
   overflow: auto;
   padding: 6px;
   border: 1px solid var(--line);
   border-radius: 14px;
   background: #fff;
-  box-shadow: var(--shadow);
+  box-shadow: var(--shadow-lg);
   -webkit-overflow-scrolling: touch;
 }
 

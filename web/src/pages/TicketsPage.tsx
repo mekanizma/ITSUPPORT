@@ -38,9 +38,16 @@ export function TicketsPage() {
   const [showForm, setShowForm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [locationMenuOpen, setLocationMenuOpen] = useState(false);
+  const [locationMenuPos, setLocationMenuPos] = useState<{
+    top: number;
+    left: number;
+    width: number;
+    maxHeight: number;
+  } | null>(null);
   const [pendingDelete, setPendingDelete] = useState<Ticket | null>(null);
   const fetchGen = useRef(0);
   const locationMenuRef = useRef<HTMLDivElement>(null);
+  const locationTriggerRef = useRef<HTMLButtonElement>(null);
   const [form, setForm] = useState({
     summary: '',
     detail: '',
@@ -194,7 +201,28 @@ export function TicketsPage() {
   }
 
   useEffect(() => {
-    if (!locationMenuOpen) return;
+    if (!locationMenuOpen) {
+      setLocationMenuPos(null);
+      return;
+    }
+
+    function updatePos() {
+      const trigger = locationTriggerRef.current;
+      if (!trigger) return;
+      const rect = trigger.getBoundingClientRect();
+      const gap = 6;
+      const spaceBelow = window.innerHeight - rect.bottom - gap - 12;
+      const spaceAbove = rect.top - 12;
+      const openUp = spaceBelow < 220 && spaceAbove > spaceBelow;
+      const maxHeight = Math.max(180, Math.min(420, openUp ? spaceAbove : spaceBelow));
+      setLocationMenuPos({
+        top: openUp ? Math.max(12, rect.top - gap - maxHeight) : rect.bottom + gap,
+        left: Math.max(12, Math.min(rect.left, window.innerWidth - rect.width - 12)),
+        width: rect.width,
+        maxHeight,
+      });
+    }
+
     function onPointerDown(e: PointerEvent) {
       const root = locationMenuRef.current;
       if (!root) return;
@@ -205,11 +233,18 @@ export function TicketsPage() {
     function onKey(e: KeyboardEvent) {
       if (e.key === 'Escape') setLocationMenuOpen(false);
     }
+
+    updatePos();
     document.addEventListener('pointerdown', onPointerDown);
     document.addEventListener('keydown', onKey);
+    window.addEventListener('resize', updatePos);
+    // content pane scrolls separately from window
+    document.addEventListener('scroll', updatePos, true);
     return () => {
       document.removeEventListener('pointerdown', onPointerDown);
       document.removeEventListener('keydown', onKey);
+      window.removeEventListener('resize', updatePos);
+      document.removeEventListener('scroll', updatePos, true);
     };
   }, [locationMenuOpen]);
 
@@ -383,6 +418,7 @@ export function TicketsPage() {
           <div className="location-filter">
             <div className="location-menu" ref={locationMenuRef}>
               <button
+                ref={locationTriggerRef}
                 type="button"
                 className="location-menu-trigger"
                 aria-expanded={locationMenuOpen}
@@ -407,11 +443,17 @@ export function TicketsPage() {
                   {locations.find((l) => l.id === location)?.code || 'ALL'}
                 </span>
               </button>
-              {locationMenuOpen && (
+              {locationMenuOpen && locationMenuPos && (
                 <div
                   className="location-menu-panel"
                   role="listbox"
                   aria-label={t('locationMenu')}
+                  style={{
+                    top: locationMenuPos.top,
+                    left: locationMenuPos.left,
+                    width: locationMenuPos.width,
+                    maxHeight: locationMenuPos.maxHeight,
+                  }}
                 >
                   {locations.map((loc) => {
                     const active = location === loc.id;
