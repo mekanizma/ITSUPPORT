@@ -31,6 +31,7 @@ const statusSchema = z.object({
   ]),
   connectedPhone: z.string().optional().nullable(),
   catchupUnverified: z.boolean().optional(),
+  reason: z.string().optional().nullable(),
 });
 
 router.post('/connection-status', async (req, res) => {
@@ -42,6 +43,7 @@ router.post('/connection-status', async (req, res) => {
     status: parsed.data.status as WaConnectionStatus,
     connectedPhone: parsed.data.connectedPhone,
     catchupUnverified: parsed.data.catchupUnverified,
+    reason: parsed.data.reason,
   });
   res.json({ settings });
 });

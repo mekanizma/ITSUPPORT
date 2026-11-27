@@ -1,5 +1,6 @@
 import { query } from '../db/pool.js';
 import type { WaConnectionStatus } from '../types.js';
+import { notifyWhatsappDisconnected } from './notificationService.js';
 
 export async function getWhatsappSettings() {
   const { rows } = await query('SELECT * FROM whatsapp_settings WHERE id = 1');
@@ -10,7 +11,9 @@ export async function updateConnectionStatus(params: {
   status: WaConnectionStatus;
   connectedPhone?: string | null;
   catchupUnverified?: boolean;
+  reason?: string | null;
 }) {
+  const previous = await getWhatsappSettings();
   const now = new Date();
   const disconnect =
     params.status === 'baglanti_koptu' || params.status === 'bagli_degil';
@@ -35,6 +38,19 @@ export async function updateConnectionStatus(params: {
       params.catchupUnverified ?? null,
     ],
   );
+
+  const wasConnected = previous?.connection_status === 'baglandi';
+  const unexpectedDrop = params.status === 'baglanti_koptu';
+  if (wasConnected && unexpectedDrop) {
+    void notifyWhatsappDisconnected({
+      reason: params.reason,
+      connectedPhone:
+        previous?.connected_phone || params.connectedPhone || null,
+    }).catch((err) =>
+      console.error('[mail] WhatsApp kopma bildirimi:', (err as Error).message),
+    );
+  }
+
   return rows[0];
 }
 

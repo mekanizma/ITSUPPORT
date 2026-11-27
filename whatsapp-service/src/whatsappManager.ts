@@ -355,12 +355,12 @@ class WhatsappManager {
     client.on('auth_failure', async () => {
       console.error('WhatsApp oturumu geçersiz. Yeniden QR okutma gerekli.');
       this.clearSessionFiles();
-      this.status = 'bagli_degil';
+      this.status = 'baglanti_koptu';
       this.qrDataUrl = null;
       this.listening = false;
       this.starting = false;
       this.lastError = 'Oturum geçersiz. Bağlan ile yeni QR okutun.';
-      await this.safeStatus('bagli_degil');
+      await this.safeStatus('baglanti_koptu', null, true, 'auth_failure');
     });
 
     client.on('disconnected', async (reason: string) => {
@@ -371,7 +371,7 @@ class WhatsappManager {
       this.disconnectAt = Date.now();
       this.starting = false;
       this.lastError = `Bağlantı koptu: ${reason}`;
-      await this.safeStatus('baglanti_koptu', null, true);
+      await this.safeStatus('baglanti_koptu', null, true, reason || 'disconnected');
     });
 
     client.on('message_create', (message: WaMessage) => {
@@ -942,12 +942,14 @@ class WhatsappManager {
     status: LiveStatus,
     phone?: string | null,
     catchupUnverified?: boolean,
+    reason?: string | null,
   ) {
     try {
       await apiClient.setConnectionStatus({
         status,
         connectedPhone: phone,
         catchupUnverified,
+        reason,
       });
     } catch (err) {
       console.error('Durum güncellenemedi:', (err as Error).message);

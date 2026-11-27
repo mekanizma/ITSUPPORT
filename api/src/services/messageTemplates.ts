@@ -143,6 +143,43 @@ export function formatGroupAssignmentEmail(params: {
   return { subject, text, html };
 }
 
+export function formatWhatsappDisconnectEmail(params: {
+  reason?: string | null;
+  connectedPhone?: string | null;
+  panelUrl?: string;
+}) {
+  const when = new Date().toLocaleString('tr-TR', { timeZone: 'Europe/Nicosia' });
+  const reason = (params.reason || '').trim() || 'bilinmiyor / unknown';
+  const phone = params.connectedPhone?.trim() || '—';
+  const panel = params.panelUrl || env.APP_PUBLIC_URL;
+  const subject = `[IT] WhatsApp bağlantısı koptu / WhatsApp disconnected`;
+  const text = [
+    `WhatsApp bağlantısı koptu / WhatsApp connection dropped`,
+    '',
+    `Zaman / Time: ${when}`,
+    `Telefon / Phone: ${phone}`,
+    `Neden / Reason: ${reason}`,
+    `Panel: ${panel}/whatsapp`,
+    '',
+    'Lütfen panelden yeniden bağlanın / Please reconnect from the panel.',
+    '',
+    'IT Destek / IT Support',
+  ].join('\n');
+
+  const html = `
+    <p><strong>WhatsApp bağlantısı koptu / WhatsApp connection dropped</strong></p>
+    <p>
+      <strong>Zaman / Time:</strong> ${escapeHtml(when)}<br/>
+      <strong>Telefon / Phone:</strong> ${escapeHtml(phone)}<br/>
+      <strong>Neden / Reason:</strong> ${escapeHtml(reason)}
+    </p>
+    <p>Lütfen panelden yeniden bağlanın / Please reconnect from the panel.</p>
+    <p><a href="${escapeHtml(`${panel}/whatsapp`)}">WhatsApp paneli / WhatsApp panel</a></p>
+  `;
+
+  return { subject, text, html };
+}
+
 export function formatStaleTicketEmail(params: {
   ticketNumber: string;
   summary: string;

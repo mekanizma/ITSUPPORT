@@ -22,6 +22,7 @@ export const apiClient = {
     status: string;
     connectedPhone?: string | null;
     catchupUnverified?: boolean;
+    reason?: string | null;
   }) => call('/connection-status', { method: 'POST', body: JSON.stringify(body) }),
   postMessage: (body: unknown) =>
     call('/messages', { method: 'POST', body: JSON.stringify(body) }),

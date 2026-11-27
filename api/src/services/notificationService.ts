@@ -7,6 +7,7 @@ import {
   formatSourceAssignedAckMessage,
   formatStaleTicketEmail,
   formatTeamRemindMessage,
+  formatWhatsappDisconnectEmail,
 } from './messageTemplates.js';
 
 async function waFetch(path: string, init?: RequestInit) {
@@ -115,6 +116,45 @@ export async function notifyGroupAssigned(params: {
   });
 
   return { sent: result.ok ? emails.length : 0 };
+}
+
+/** WhatsApp oturumu beklenmedik şekilde kopunca e-posta. */
+export async function notifyWhatsappDisconnected(params: {
+  reason?: string | null;
+  connectedPhone?: string | null;
+}) {
+  if (!isEmailConfigured()) {
+    console.warn('[mail] SMTP yok; WhatsApp kopma e-postası atlandı');
+    return { sent: false as const };
+  }
+
+  const admins = await query<{ email: string }>(
+    `SELECT email FROM users
+     WHERE role = 'admin' AND is_active = TRUE
+       AND email IS NOT NULL AND btrim(email) <> ''`,
+  );
+  const emails = [
+    ...new Set(
+      [env.ESCALATION_EMAIL, ...admins.rows.map((a) => a.email.trim())].filter(
+        Boolean,
+      ),
+    ),
+  ];
+  if (!emails.length) return { sent: false as const };
+
+  const mail = formatWhatsappDisconnectEmail({
+    reason: params.reason,
+    connectedPhone: params.connectedPhone,
+  });
+
+  const result = await sendMail({
+    to: emails,
+    subject: mail.subject,
+    text: mail.text,
+    html: mail.html,
+  });
+
+  return { sent: Boolean(result.ok) };
 }
 
 /** WhatsApp kaynaklı talep panelden atanınca dinlenen gruba reply. */
