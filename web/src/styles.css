@@ -2363,12 +2363,6 @@ table.tickets tbody tr.ticket-neon,
   flex: 1;
 }
 
-.tickets-toolbar {
-  flex: 1;
-  justify-content: flex-end;
-  min-width: 0;
-}
-
 .live-refresh {
   display: inline-flex;
   align-items: center;
