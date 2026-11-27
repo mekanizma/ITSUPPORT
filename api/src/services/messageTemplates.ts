@@ -11,6 +11,21 @@ export function formatSourceAckMessage(params: { ticketNumber: string }) {
   ].join('\n');
 }
 
+export function formatSourceAssignedAckMessage(params: {
+  assigneeName: string;
+  ticketNumber?: string;
+}) {
+  const name = params.assigneeName.trim() || '—';
+  const ticketLine = params.ticketNumber
+    ? [`TR Talep no / EN Ticket no: ${params.ticketNumber}`]
+    : [];
+  return [
+    `TR: Talebiniz işleme alınmıştır. Atanan personel: "${name}"`,
+    `EN: Your request is being processed. Assigned staff: "${name}"`,
+    ...ticketLine,
+  ].join('\n');
+}
+
 export function formatTeamNotifyMessage(params: {
   ticketNumber: string;
   summary: string;

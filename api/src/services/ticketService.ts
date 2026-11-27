@@ -13,6 +13,7 @@ import type { IncomingWaMessage, TicketStatus } from '../types.js';
 import { normalizeWaPhone, phonesMatch } from '../utils/phone.js';
 import {
   formatSourceAckMessage,
+  formatSourceAssignedAckMessage,
   formatTeamNotifyMessage,
 } from './messageTemplates.js';
 import {
@@ -220,8 +221,9 @@ export async function assignTicketByReaction(params: {
     ticket_number: string;
     status: TicketStatus;
     assignee_id: string | null;
+    wa_message_id: string | null;
   }>(
-    `SELECT id, ticket_number, status, assignee_id
+    `SELECT id, ticket_number, status, assignee_id, wa_message_id
      FROM tickets
      WHERE team_notify_wa_message_id = $1`,
     [params.waMessageId],
@@ -321,6 +323,13 @@ export async function assignTicketByReaction(params: {
       ticket: rows[0],
       assigneeName: matched.full_name,
       ticketNumber: ticket.ticket_number,
+      sourceWaMessageId: ticket.wa_message_id,
+      sourceAck: {
+        text: formatSourceAssignedAckMessage({
+          assigneeName: matched.full_name,
+          ticketNumber: ticket.ticket_number,
+        }),
+      },
     };
   } catch (err) {
     await client.query('ROLLBACK');

@@ -703,12 +703,15 @@ class WhatsappManager {
         reason?: string;
         ticketNumber?: string;
         assigneeName?: string;
+        sourceWaMessageId?: string | null;
+        sourceAck?: { text?: string };
       };
 
       if (result.ok) {
         console.log(
           `[wa] 👍 ile atandı ${result.ticketNumber} → ${result.assigneeName || reaction.senderId}`,
         );
+        await this.replySourceAssignedAck(result);
       } else if (result.reason === 'user_not_matched') {
         console.warn(
           `[wa] 👍 geldi ama personel eşleşmedi (${reactorName || reaction.senderId}) ticket=${result.ticketNumber || '-'}`,
@@ -716,6 +719,35 @@ class WhatsappManager {
       }
     } catch (err) {
       console.error('Reaksiyon atama hatası:', (err as Error).message);
+    }
+  }
+
+  private async replySourceAssignedAck(result: {
+    ticketNumber?: string;
+    sourceWaMessageId?: string | null;
+    sourceAck?: { text?: string };
+  }) {
+    const text = result.sourceAck?.text?.trim();
+    const sourceMsgId = result.sourceWaMessageId;
+    if (!this.client || !text || !sourceMsgId) return;
+
+    try {
+      const original = await this.client.getMessageById(sourceMsgId);
+      if (!original) {
+        console.warn(
+          `[wa] kaynak mesaj bulunamadı, atama reply atlandı ticket=${result.ticketNumber || '-'}`,
+        );
+        return;
+      }
+      await original.reply(text);
+      console.log(
+        `[wa] kaynak gruba atama reply gönderildi ${result.ticketNumber || ''}`,
+      );
+    } catch (err) {
+      console.error(
+        'Kaynak gruba atama reply gönderilemedi:',
+        (err as Error).message,
+      );
     }
   }
 

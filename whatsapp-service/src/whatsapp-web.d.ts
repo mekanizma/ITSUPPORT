@@ -5,6 +5,7 @@ declare module 'whatsapp-web.js' {
     destroy(): Promise<void>;
     getChats(): Promise<Chat[]>;
     sendMessage(chatId: string, content: string): Promise<unknown>;
+    getMessageById(messageId: string): Promise<Message | null>;
     on(event: string, handler: (...args: any[]) => void): void;
     info?: { wid?: { user?: string } };
   }
@@ -39,6 +40,7 @@ declare module 'whatsapp-web.js' {
       number?: string;
     }>;
     downloadMedia(): Promise<{ data: string; mimetype: string; filename?: string } | undefined>;
+    reply(content: string): Promise<unknown>;
   }
 
   const exported: {
