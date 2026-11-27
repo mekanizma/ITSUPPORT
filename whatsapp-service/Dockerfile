@@ -45,4 +45,6 @@ RUN mkdir -p /app/session /app/uploads \
  && chmod -R 777 /app/session /app/uploads
 
 EXPOSE 3002
+HEALTHCHECK --interval=20s --timeout=5s --start-period=60s --retries=5 \
+  CMD node -e "fetch('http://127.0.0.1:3002/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 CMD ["node", "dist/index.js"]
