@@ -24,6 +24,7 @@ import {
 import {
   markStaffAction,
   notifyAssigneeAssigned,
+  notifySourceGroupAssigned,
 } from './notificationService.js';
 
 export async function getSourceGroupId(): Promise<string | null> {
@@ -533,6 +534,22 @@ export async function claimTicket(ticketId: string, userId: string) {
     });
 
     await client.query('COMMIT');
+    const ticket = rows[0] as Record<string, unknown>;
+    const claimant = await query<{ full_name: string }>(
+      'SELECT full_name FROM users WHERE id = $1',
+      [userId],
+    );
+    if (claimant.rows[0]?.full_name) {
+      void notifySourceGroupAssigned({
+        sourceType: ticket.source_type as string | null,
+        waMessageId: ticket.wa_message_id as string | null,
+        sourceGroupId: ticket.source_group_id as string | null,
+        ticketNumber: String(ticket.ticket_number),
+        assigneeName: claimant.rows[0].full_name,
+      }).catch((err) =>
+        console.error('[wa] panel üstlenme reply:', (err as Error).message),
+      );
+    }
     return { ok: true as const, ticket: rows[0] };
   } catch (err) {
     await client.query('ROLLBACK');
@@ -637,6 +654,29 @@ export async function assignTicket(params: {
         assigneeId,
         actorName: actor.rows[0]?.full_name || null,
       }).catch((err) => console.error('[mail] atama bildirimi:', (err as Error).message));
+
+      void notifySourceGroupAssigned({
+        sourceType: rows[0].source_type as string | null,
+        waMessageId: rows[0].wa_message_id as string | null,
+        sourceGroupId: rows[0].source_group_id as string | null,
+        ticketNumber: String(rows[0].ticket_number),
+        assigneeName,
+      }).catch((err) =>
+        console.error('[wa] panel atama reply:', (err as Error).message),
+      );
+    } else if (groupId && note.startsWith('Gruba atandı:')) {
+      const groupLabel = note.replace(/^Gruba atandı:\s*/, '').trim();
+      if (groupLabel) {
+        void notifySourceGroupAssigned({
+          sourceType: rows[0].source_type as string | null,
+          waMessageId: rows[0].wa_message_id as string | null,
+          sourceGroupId: rows[0].source_group_id as string | null,
+          ticketNumber: String(rows[0].ticket_number),
+          assigneeName: groupLabel,
+        }).catch((err) =>
+          console.error('[wa] panel grup atama reply:', (err as Error).message),
+        );
+      }
     }
 
     return { ok: true as const, ticket: rows[0] };

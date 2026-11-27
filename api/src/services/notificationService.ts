@@ -3,6 +3,7 @@ import { env } from '../config/env.js';
 import { sendMail, isEmailConfigured } from './emailService.js';
 import {
   formatAssignmentEmail,
+  formatSourceAssignedAckMessage,
   formatStaleTicketEmail,
   formatTeamRemindMessage,
 } from './messageTemplates.js';
@@ -60,6 +61,38 @@ export async function notifyAssigneeAssigned(params: {
     text: mail.text,
     html: mail.html,
   });
+}
+
+/** WhatsApp kaynaklı talep panelden atanınca dinlenen gruba reply. */
+export async function notifySourceGroupAssigned(params: {
+  sourceType?: string | null;
+  waMessageId?: string | null;
+  sourceGroupId?: string | null;
+  ticketNumber: string;
+  assigneeName: string;
+}) {
+  const fromWhatsapp =
+    params.sourceType === 'whatsapp' || Boolean(params.waMessageId);
+  if (!fromWhatsapp || !params.sourceGroupId) return { sent: false as const };
+
+  const text = formatSourceAssignedAckMessage({
+    assigneeName: params.assigneeName,
+    ticketNumber: params.ticketNumber,
+  });
+
+  await waFetch('/reply-to-message', {
+    method: 'POST',
+    body: JSON.stringify({
+      groupId: params.sourceGroupId,
+      quotedMessageId: params.waMessageId || null,
+      text,
+    }),
+  });
+
+  console.log(
+    `[notify] kaynak gruba panel atama reply: ${params.ticketNumber} → ${params.assigneeName}`,
+  );
+  return { sent: true as const };
 }
 
 export async function processStaleTicketEmails() {

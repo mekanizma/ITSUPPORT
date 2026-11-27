@@ -83,6 +83,28 @@ app.post('/send-group-message', requireInternal, async (req, res) => {
   }
 });
 
+app.post('/reply-to-message', requireInternal, async (req, res) => {
+  try {
+    const groupId = typeof req.body?.groupId === 'string' ? req.body.groupId : '';
+    const text = typeof req.body?.text === 'string' ? req.body.text : '';
+    const quotedMessageId =
+      typeof req.body?.quotedMessageId === 'string'
+        ? req.body.quotedMessageId
+        : null;
+    if (!groupId || !text.trim()) {
+      return res.status(400).json({ error: 'groupId ve text gerekli.' });
+    }
+    const result = await whatsappManager.replyToMessage({
+      groupId,
+      text,
+      quotedMessageId,
+    });
+    res.json(result);
+  } catch (err) {
+    res.status(400).json({ error: (err as Error).message });
+  }
+});
+
 const server = app.listen(config.PORT, async () => {
   console.log(`WhatsApp servisi: http://127.0.0.1:${config.PORT}`);
   console.log(`Oturum klasörü: ${config.SESSION_PATH}`);

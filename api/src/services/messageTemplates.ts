@@ -10,13 +10,15 @@ export function formatSourceAssignedAckMessage(params: {
 }) {
   const name = params.assigneeName.trim() || '—';
   const ticketLine = params.ticketNumber
-    ? [`TR Talep no / EN Ticket no: ${params.ticketNumber}`]
-    : [];
+    ? `TR Talep no / EN Ticket no: ${params.ticketNumber}`
+    : null;
   return [
-    `TR: Talebiniz işleme alınmıştır. Atanan personel: "${name}"`,
-    `EN: Your request is being processed. Assigned staff: "${name}"`,
-    ...ticketLine,
-  ].join('\n');
+    `TR: Talebiniz işleme alınmıştır (durum: işlemde). Atanan personel: "${name}"`,
+    `EN: Your request is being processed (status: in progress). Assigned staff: "${name}"`,
+    ticketLine,
+  ]
+    .filter((line): line is string => Boolean(line))
+    .join('\n');
 }
 
 export function formatTeamNotifyMessage(params: {

@@ -613,6 +613,54 @@ class WhatsappManager {
     return { waMessageId: sent?.id?._serialized || null };
   }
 
+  /** Kaynak gruptaki orijinal talebe reply (veya gruba quoted mesaj). */
+  async replyToMessage(params: {
+    groupId: string;
+    text: string;
+    quotedMessageId?: string | null;
+  }) {
+    if (!this.client || this.status !== 'baglandi') {
+      throw new Error('WhatsApp bağlı değil.');
+    }
+    const text = params.text.trim();
+    if (!text) throw new Error('text gerekli.');
+    if (!params.groupId) throw new Error('groupId gerekli.');
+
+    const quotedId = params.quotedMessageId?.trim() || null;
+    if (quotedId) {
+      try {
+        const original = await this.client.getMessageById(quotedId);
+        if (original) {
+          await original.reply(text);
+          return { ok: true as const, mode: 'reply' as const };
+        }
+      } catch (err) {
+        console.warn(
+          'replyToMessage getMessageById başarısız, quoted fallback:',
+          (err as Error).message,
+        );
+      }
+    }
+
+    await (
+      this.client as WaClient & {
+        sendMessage: (
+          chatId: string,
+          content: string,
+          options?: { quotedMessageId?: string },
+        ) => Promise<unknown>;
+      }
+    ).sendMessage(
+      params.groupId,
+      text,
+      quotedId ? { quotedMessageId: quotedId } : undefined,
+    );
+    return {
+      ok: true as const,
+      mode: quotedId ? ('quoted' as const) : ('plain' as const),
+    };
+  }
+
   private async notifyTeam(groupId: string, text: string, ticketId?: string) {
     if (!this.client || this.status !== 'baglandi') {
       await apiClient.setNotificationError('WhatsApp bağlı değil; ekip bildirimi gönderilemedi.');
@@ -863,51 +911,24 @@ class WhatsappManager {
     sourceAck?: { text?: string };
   }) {
     const text = result.sourceAck?.text?.trim();
-    if (!this.client || !text) return;
-
-    const sourceMsgId = result.sourceWaMessageId;
-    if (sourceMsgId) {
-      try {
-        const original = await this.client.getMessageById(sourceMsgId);
-        if (original) {
-          await original.reply(text);
-          console.log(
-            `[wa] kaynak gruba atama reply gönderildi ${result.ticketNumber || ''}`,
-          );
-          return;
-        }
-      } catch (err) {
+    const groupId = result.sourceGroupId || this.sourceGroupId;
+    if (!text || !groupId) {
+      if (!groupId) {
         console.warn(
-          'getMessageById/reply başarısız, quoted fallback denenecek:',
-          (err as Error).message,
+          `[wa] kaynak gruba atama reply atlandı (grup yok) ticket=${result.ticketNumber || '-'}`,
         );
       }
-    }
-
-    const groupId = result.sourceGroupId || this.sourceGroupId;
-    if (!groupId) {
-      console.warn(
-        `[wa] kaynak gruba atama reply atlandı (grup yok) ticket=${result.ticketNumber || '-'}`,
-      );
       return;
     }
 
     try {
-      await (
-        this.client as WaClient & {
-          sendMessage: (
-            chatId: string,
-            content: string,
-            options?: { quotedMessageId?: string },
-          ) => Promise<unknown>;
-        }
-      ).sendMessage(
+      await this.replyToMessage({
         groupId,
         text,
-        sourceMsgId ? { quotedMessageId: sourceMsgId } : undefined,
-      );
+        quotedMessageId: result.sourceWaMessageId,
+      });
       console.log(
-        `[wa] kaynak gruba atama mesajı gönderildi (fallback) ${result.ticketNumber || ''}`,
+        `[wa] kaynak gruba atama reply gönderildi ${result.ticketNumber || ''}`,
       );
     } catch (err) {
       console.error(
