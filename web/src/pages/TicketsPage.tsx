@@ -14,6 +14,7 @@ import { CampusLocationFields } from '../components/CampusLocationFields';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { useI18n } from '../i18n/I18nContext';
 import type { Ticket, TicketLocation } from '../types';
+import { acknowledgeTicketAlert } from '../ticketArrivals';
 import { markTicketSeen, syncNewTicketIds } from '../seenTickets';
 import { formatDateTime, formatTicketLocation, formatWait } from '../utils';
 
@@ -326,6 +327,7 @@ export function TicketsPage() {
           status: form.closeNow ? 'cozuldu' : form.workDone ? 'islemde' : 'yeni',
         }),
       });
+      acknowledgeTicketAlert(data.ticket.id);
       setShowForm(false);
       setForm({
         summary: '',

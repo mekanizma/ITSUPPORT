@@ -4,12 +4,14 @@ import { useAuth } from '../auth';
 import { useI18n } from '../i18n/I18nContext';
 import { BrandLogo } from './BrandLogo';
 import { LanguageSwitcher } from './LanguageSwitcher';
+import { SoundToggle, TicketAlertToast, useNewTicketAlerts } from './NewTicketAlerts';
 
 export function Layout() {
   const { user, logout } = useAuth();
   const { t, roleLabel } = useI18n();
   const location = useLocation();
   const [open, setOpen] = useState(false);
+  const ticketAlerts = useNewTicketAlerts();
 
   const isAdmin = user?.role === 'admin';
   const titles: Record<string, { title: string; sub: string }> = {
@@ -84,10 +86,24 @@ export function Layout() {
               <p className="page-sub">{meta.sub}</p>
             </div>
           </div>
-          <LanguageSwitcher />
+          <div className="topbar-actions">
+            <SoundToggle
+              muted={ticketAlerts.muted}
+              ringing={ticketAlerts.ringing}
+              onToggle={ticketAlerts.toggleMuted}
+            />
+            <LanguageSwitcher />
+          </div>
         </header>
+        <TicketAlertToast
+          toast={ticketAlerts.toast}
+          onOpen={ticketAlerts.openToast}
+          onDismiss={ticketAlerts.dismissToast}
+        />
         <div className="content">
-          <Outlet />
+          <div className="content-inner">
+            <Outlet />
+          </div>
         </div>
       </div>
     </div>

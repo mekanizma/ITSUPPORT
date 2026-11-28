@@ -34,7 +34,7 @@ export function LoginPage() {
         <div className="login-hero-brand">
           <BrandLogo variant="login" />
         </div>
-        <div>
+        <div className="login-hero-copy">
           <h2>{t('loginHeroTitle')}</h2>
           <p>{t('loginHeroText')}</p>
         </div>
@@ -47,7 +47,7 @@ export function LoginPage() {
 
       <section className="login-side">
         <form className="login-card" onSubmit={onSubmit}>
-          <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 12 }}>
+          <div className="login-card-top">
             <LanguageSwitcher />
           </div>
           <div className="eyebrow">{t('loginEyebrow')}</div>
@@ -61,6 +61,7 @@ export function LoginPage() {
                 className="input"
                 type="email"
                 autoComplete="username"
+                inputMode="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
