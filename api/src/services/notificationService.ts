@@ -4,8 +4,10 @@ import { sendMail, isEmailConfigured } from './emailService.js';
 import {
   formatAssignmentEmail,
   formatGroupAssignmentEmail,
+  formatNoteAddedEmail,
   formatSourceAssignedAckMessage,
   formatStaleTicketEmail,
+  formatTaskAssignmentEmail,
   formatTeamRemindMessage,
   formatWhatsappDisconnectEmail,
 } from './messageTemplates.js';
@@ -106,6 +108,137 @@ export async function notifyGroupAssigned(params: {
     ticketId: params.ticketId,
     groupName: params.groupName,
     actorName: params.actorName,
+  });
+
+  const result = await sendMail({
+    to: emails,
+    subject: mail.subject,
+    text: mail.text,
+    html: mail.html,
+  });
+
+  return { sent: result.ok ? emails.length : 0 };
+}
+
+/** Yapılacaklar: görevi başkasına atayınca e-posta. */
+export async function notifyTaskAssigned(params: {
+  taskId: string;
+  title: string;
+  description?: string | null;
+  priority?: string | null;
+  assigneeId: string;
+  actorId: string;
+  actorName?: string | null;
+}) {
+  if (params.assigneeId === params.actorId) return { sent: false as const };
+  if (!isEmailConfigured()) {
+    console.warn('[mail] SMTP yok; görev atama e-postası atlandı');
+    return { sent: false as const };
+  }
+
+  const user = await query<{ email: string; full_name: string }>(
+    `SELECT email, full_name FROM users
+     WHERE id = $1 AND is_active = TRUE
+       AND email IS NOT NULL AND btrim(email) <> ''`,
+    [params.assigneeId],
+  );
+  if (!user.rows[0]?.email) {
+    console.warn(`[mail] görev atama: e-posta yok user=${params.assigneeId}`);
+    return { sent: false as const };
+  }
+
+  const mail = formatTaskAssignmentEmail({
+    title: params.title,
+    description: params.description,
+    priority: params.priority,
+    assigneeName: user.rows[0].full_name,
+    actorName: params.actorName,
+  });
+
+  const result = await sendMail({
+    to: user.rows[0].email,
+    subject: mail.subject,
+    text: mail.text,
+    html: mail.html,
+  });
+
+  return { sent: Boolean(result.ok) };
+}
+
+/**
+ * Talebe başkası not ekleyince atanmış kullanıcıya veya gruba e-posta.
+ * Durum fark etmeksizin (çözülmüş dahil) çalışır; notu ekleyen kişiye gitmez.
+ */
+export async function notifyAssigneesNoteAdded(params: {
+  ticketId: string;
+  actorId: string;
+  note: string;
+}) {
+  if (!isEmailConfigured()) {
+    console.warn('[mail] SMTP yok; not bildirimi atlandı');
+    return { sent: 0 };
+  }
+
+  const ticket = await query<{
+    ticket_number: string;
+    summary: string;
+    status: string;
+    assignee_id: string | null;
+    assignee_group_id: string | null;
+  }>(
+    `SELECT ticket_number, summary, status::text AS status,
+            assignee_id, assignee_group_id
+     FROM tickets WHERE id = $1`,
+    [params.ticketId],
+  );
+  const row = ticket.rows[0];
+  if (!row) return { sent: 0 };
+  if (!row.assignee_id && !row.assignee_group_id) return { sent: 0 };
+
+  const actor = await query<{ full_name: string }>(
+    `SELECT full_name FROM users WHERE id = $1`,
+    [params.actorId],
+  );
+  const actorName = actor.rows[0]?.full_name || null;
+
+  let recipients: Array<{ email: string }> = [];
+  if (row.assignee_id) {
+    // Notu atanmış kişi kendisi eklediyse bildirim yok
+    if (row.assignee_id === params.actorId) return { sent: 0 };
+    const user = await query<{ email: string }>(
+      `SELECT email FROM users
+       WHERE id = $1 AND is_active = TRUE
+         AND email IS NOT NULL AND btrim(email) <> ''`,
+      [row.assignee_id],
+    );
+    recipients = user.rows;
+  } else if (row.assignee_group_id) {
+    const members = await query<{ email: string }>(
+      `SELECT u.email
+       FROM user_group_members m
+       JOIN users u ON u.id = m.user_id
+       WHERE m.group_id = $1
+         AND u.id <> $2
+         AND u.is_active = TRUE
+         AND u.email IS NOT NULL
+         AND btrim(u.email) <> ''`,
+      [row.assignee_group_id, params.actorId],
+    );
+    recipients = members.rows;
+  }
+
+  const emails = [
+    ...new Set(recipients.map((r) => r.email.trim()).filter(Boolean)),
+  ];
+  if (!emails.length) return { sent: 0 };
+
+  const mail = formatNoteAddedEmail({
+    ticketNumber: row.ticket_number,
+    summary: row.summary,
+    ticketId: params.ticketId,
+    note: params.note,
+    actorName,
+    status: row.status,
   });
 
   const result = await sendMail({

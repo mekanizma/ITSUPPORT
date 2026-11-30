@@ -9,6 +9,13 @@ export type TicketLocation =
   | 'SUNRAYS'
   | 'ALTINKAYA'
   | 'DIS_HEKIMLIGI'
+  | 'OGRENCI_ISLERI'
+  | 'GENEL_MUHASEBE'
+  | 'OGRENCI_MUHASEBESI'
+  | 'INTERNATIONAL_OFFICE'
+  | 'DANISMA'
+  | 'GENEL_SEKRETERLIK'
+  | 'REKTORLUK'
   | 'DIGER';
 
 export interface LocationInfo {
@@ -70,7 +77,97 @@ export const CAMPUS_DEFS: CampusDef[] = [
   },
 ];
 
+/** İdari ofis / birim listesi */
+export const OFFICE_DEFS: CampusDef[] = [
+  {
+    id: 'OGRENCI_ISLERI',
+    labelTr: 'Öğrenci İşleri',
+    labelEn: 'Student Affairs',
+    aliases: [
+      'OGRENCIISLERI',
+      'OGRENCI ISLERI',
+      'STUDENTAFFAIRS',
+      'STUDENT AFFAIRS',
+    ],
+  },
+  {
+    id: 'GENEL_MUHASEBE',
+    labelTr: 'Genel Muhasebe',
+    labelEn: 'General Accounting',
+    aliases: [
+      'GENELMUHASEBE',
+      'GENEL MUHASEBE',
+      'GENERALACCOUNTING',
+      'GENERAL ACCOUNTING',
+    ],
+  },
+  {
+    id: 'OGRENCI_MUHASEBESI',
+    labelTr: 'Öğrenci Muhasebesi',
+    labelEn: 'Student Accounting',
+    aliases: [
+      'OGRENCIMUHASEBESI',
+      'OGRENCI MUHASEBESI',
+      'STUDENTACCOUNTING',
+      'STUDENT ACCOUNTING',
+    ],
+  },
+  {
+    id: 'INTERNATIONAL_OFFICE',
+    labelTr: 'Uluslararası Ofis',
+    labelEn: 'International Office',
+    aliases: [
+      'INTERNATIONALOFFICE',
+      'INTERNATIONAL OFFICE',
+      'ULUSLARARASIOFIS',
+      'ULUSLARARASI OFIS',
+      'INTOOFFICE',
+      'INTLOFFICE',
+    ],
+  },
+  {
+    id: 'DANISMA',
+    labelTr: 'Danışma',
+    labelEn: 'Information Desk',
+    aliases: [
+      'DANISMA',
+      'INFORMATIONDESK',
+      'INFORMATION DESK',
+      'RECEPTION',
+      'INFO DESK',
+      'INFODESK',
+    ],
+  },
+  {
+    id: 'GENEL_SEKRETERLIK',
+    labelTr: 'Genel Sekreterlik',
+    labelEn: 'General Secretariat',
+    aliases: [
+      'GENELSEKRETERLIK',
+      'GENEL SEKRETERLIK',
+      'GENERALSECRETARIAT',
+      'GENERAL SECRETARIAT',
+    ],
+  },
+  {
+    id: 'REKTORLUK',
+    labelTr: 'Rektörlük',
+    labelEn: 'Rectorate',
+    aliases: [
+      'REKTORLUK',
+      'RECTORATE',
+      'RECTORS OFFICE',
+      'RECTORSOFFICE',
+      'OFFICEOFTHERECTOR',
+    ],
+  },
+];
+
 export const CAMPUS_IDS = CAMPUS_DEFS.map((c) => c.id);
+export const OFFICE_IDS = OFFICE_DEFS.map((c) => c.id);
+/** Yerleşke + ofis (oda numarası opsiyonel birimler) */
+export const UNIT_DEFS = [...CAMPUS_DEFS, ...OFFICE_DEFS];
+export const UNIT_IDS = UNIT_DEFS.map((c) => c.id);
 
 /** Görseldeki oda numarası aralıkları (AS / CR ortak). */
 const ROOM_NUMBERS = [
@@ -96,6 +193,7 @@ export const KNOWN_LOCATION_LABELS: string[] = [
   'LAB 3',
   'LAB 4',
   ...CAMPUS_DEFS.map((c) => c.labelTr),
+  ...OFFICE_DEFS.map((c) => c.labelTr),
 ];
 
 interface KnownLocationEntry {
@@ -112,9 +210,11 @@ export function normalizeLocationKey(text: string): string {
 }
 
 function campusShortName(id: TicketLocation): string {
-  const def = CAMPUS_DEFS.find((c) => c.id === id);
+  const def = UNIT_DEFS.find((c) => c.id === id);
   if (!def) return id;
-  return def.labelTr.replace(/ Yerleşkesi$/i, '').replace(/ Fakültesi$/i, '');
+  return def.labelTr
+    .replace(/ Yerleşkesi$/i, '')
+    .replace(/ Fakültesi$/i, '');
 }
 
 /** Normalize edilmiş anahtar → kanonik kayıt */
@@ -145,16 +245,16 @@ export const KNOWN_LOCATION_INDEX: Map<string, KnownLocationEntry> = (() => {
     map.set(key, { key, location: 'LAB', detail: `LAB ${n}` });
   }
 
-  for (const campus of CAMPUS_DEFS) {
+  for (const unit of UNIT_DEFS) {
     const entry: KnownLocationEntry = {
-      key: campus.id,
-      location: campus.id,
-      detail: campus.labelTr,
+      key: unit.id,
+      location: unit.id,
+      detail: unit.labelTr,
     };
-    map.set(normalizeLocationKey(campus.labelTr), entry);
-    map.set(normalizeLocationKey(campus.labelEn), entry);
-    map.set(campus.id.replace(/_/g, ''), entry);
-    for (const alias of campus.aliases) {
+    map.set(normalizeLocationKey(unit.labelTr), entry);
+    map.set(normalizeLocationKey(unit.labelEn), entry);
+    map.set(unit.id.replace(/_/g, ''), entry);
+    for (const alias of unit.aliases) {
       map.set(normalizeLocationKey(alias), entry);
     }
   }
@@ -171,12 +271,12 @@ export function matchKnownLocationInText(text: string): LocationInfo | null {
   const upper = text.toLocaleUpperCase('tr-TR').replace(/İ/g, 'I');
   const compact = normalizeLocationKey(text);
 
-  // Yerleşke + oda (ör. çatalköy 120, sunrays oda 5)
-  for (const campus of CAMPUS_DEFS) {
+  // Yerleşke / ofis + opsiyonel oda (ör. çatalköy 120, öğrenci işleri)
+  for (const unit of UNIT_DEFS) {
     const aliasKeys = [
-      normalizeLocationKey(campus.labelTr),
-      normalizeLocationKey(campus.labelEn),
-      ...campus.aliases.map((a) => normalizeLocationKey(a)),
+      normalizeLocationKey(unit.labelTr),
+      normalizeLocationKey(unit.labelEn),
+      ...unit.aliases.map((a) => normalizeLocationKey(a)),
     ];
     for (const alias of aliasKeys) {
       if (!alias || alias.length < 4) continue;
@@ -184,19 +284,21 @@ export function matchKnownLocationInText(text: string): LocationInfo | null {
       if (idx < 0) continue;
       const after = compact.slice(idx + alias.length);
       const roomMatch = after.match(/^(\d{1,4}|ODA\d{1,4}|BLOK[A-Z]?\d{0,4})/);
-      const short = campusShortName(campus.id);
+      const short = campusShortName(unit.id);
       if (roomMatch) {
         const room = roomMatch[1].replace(/^ODA/, 'Oda ');
         return {
-          location: campus.id,
+          location: unit.id,
           detail: `${short} · ${room}`,
         };
       }
-      return { location: campus.id, detail: campus.labelTr };
+      return { location: unit.id, detail: unit.labelTr };
     }
 
-    // Kelime sınırlı regex (Türkçe metin)
-    const name = campus.labelTr.split(' ')[0];
+    // Yerleşkelerde kısa ad + opsiyonel oda (çatalköy 120).
+    // Ofislerde "genel" gibi tek kelime yanlış eşleşmesin diye sadece tam etiket/alias kullanılır.
+    if (!CAMPUS_IDS.includes(unit.id)) continue;
+    const name = unit.labelTr.split(' ')[0];
     const re = new RegExp(
       `(?<![\\p{L}\\p{N}_])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:\\s+YERLE[SŞ]KES[Iİ])?(?:\\s+(?:ODA\\s*)?(\\d{1,4}))?(?![\\p{L}\\p{N}_])`,
       'iu',
@@ -205,11 +307,11 @@ export function matchKnownLocationInText(text: string): LocationInfo | null {
     if (m) {
       if (m[1]) {
         return {
-          location: campus.id,
-          detail: `${campusShortName(campus.id)} · ${m[1]}`,
+          location: unit.id,
+          detail: `${campusShortName(unit.id)} · ${m[1]}`,
         };
       }
-      return { location: campus.id, detail: campus.labelTr };
+      return { location: unit.id, detail: unit.labelTr };
     }
   }
 
@@ -256,17 +358,29 @@ export function isCampusLocation(loc: string): boolean {
   return CAMPUS_IDS.includes(loc as TicketLocation);
 }
 
+export function isOfficeLocation(loc: string): boolean {
+  return OFFICE_IDS.includes(loc as TicketLocation);
+}
+
+export function isUnitLocation(loc: string): boolean {
+  return UNIT_IDS.includes(loc as TicketLocation);
+}
+
 export function buildCampusLocationText(
   campusId: TicketLocation,
   roomText: string,
   lang: 'tr' | 'en' = 'tr',
 ): string {
-  const def = CAMPUS_DEFS.find((c) => c.id === campusId);
+  const def = UNIT_DEFS.find((c) => c.id === campusId);
   const label = def ? (lang === 'en' ? def.labelEn : def.labelTr) : campusId;
   const room = roomText.trim();
   if (!room) return label;
   const short = lang === 'en'
-    ? (def?.labelEn.replace(/ Campus$/i, '').replace(/^Faculty of /i, '') || label)
+    ? (def?.labelEn
+        .replace(/ Campus$/i, '')
+        .replace(/^Faculty of /i, '')
+        .replace(/ Office$/i, '')
+        .replace(/ Desk$/i, '') || label)
     : campusShortName(campusId);
   return `${short} · ${room}`;
 }

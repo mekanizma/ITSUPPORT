@@ -78,6 +78,25 @@ export function TicketsPage() {
     { id: 'SUNRAYS', label: locationLabel('SUNRAYS'), code: 'SUN' },
     { id: 'ALTINKAYA', label: locationLabel('ALTINKAYA'), code: 'ALT' },
     { id: 'DIS_HEKIMLIGI', label: locationLabel('DIS_HEKIMLIGI'), code: 'DİŞ' },
+    { id: 'OGRENCI_ISLERI', label: locationLabel('OGRENCI_ISLERI'), code: 'Öİ' },
+    { id: 'GENEL_MUHASEBE', label: locationLabel('GENEL_MUHASEBE'), code: 'GM' },
+    {
+      id: 'OGRENCI_MUHASEBESI',
+      label: locationLabel('OGRENCI_MUHASEBESI'),
+      code: 'ÖM',
+    },
+    {
+      id: 'INTERNATIONAL_OFFICE',
+      label: locationLabel('INTERNATIONAL_OFFICE'),
+      code: 'IO',
+    },
+    { id: 'DANISMA', label: locationLabel('DANISMA'), code: 'DAN' },
+    {
+      id: 'GENEL_SEKRETERLIK',
+      label: locationLabel('GENEL_SEKRETERLIK'),
+      code: 'GS',
+    },
+    { id: 'REKTORLUK', label: locationLabel('REKTORLUK'), code: 'REK' },
     { id: 'DIGER', label: locationLabel('DIGER'), code: 'DİĞ' },
   ];
 
@@ -92,6 +111,13 @@ export function TicketsPage() {
     SUNRAYS: locationLabel('SUNRAYS'),
     ALTINKAYA: locationLabel('ALTINKAYA'),
     DIS_HEKIMLIGI: locationLabel('DIS_HEKIMLIGI'),
+    OGRENCI_ISLERI: locationLabel('OGRENCI_ISLERI'),
+    GENEL_MUHASEBE: locationLabel('GENEL_MUHASEBE'),
+    OGRENCI_MUHASEBESI: locationLabel('OGRENCI_MUHASEBESI'),
+    INTERNATIONAL_OFFICE: locationLabel('INTERNATIONAL_OFFICE'),
+    DANISMA: locationLabel('DANISMA'),
+    GENEL_SEKRETERLIK: locationLabel('GENEL_SEKRETERLIK'),
+    REKTORLUK: locationLabel('REKTORLUK'),
     DIGER: locationLabel('DIGER'),
   } as Record<TicketLocation, string>;
 

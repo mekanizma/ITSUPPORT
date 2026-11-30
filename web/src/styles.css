@@ -2622,10 +2622,77 @@ table.tickets tbody tr.ticket-neon,
   font-size: 1.15rem;
 }
 
+.dash-panel-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.dash-period {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: #fff;
+  border: 1px solid var(--line);
+}
+
+.dash-period-btn {
+  border: 0;
+  background: transparent;
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  padding: 8px 12px;
+  border-radius: 9px;
+  cursor: pointer;
+  min-height: 40px;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.dash-period-btn.active {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.dash-period-btn:hover:not(.active) {
+  background: var(--bg-soft);
+  color: var(--ink);
+}
+
 .dash-summary-pills {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+.dash-bar-row.static {
+  cursor: default;
+}
+
+.dash-bar-row.static:hover {
+  background: transparent;
+}
+
+.dash-card-span {
+  grid-column: 1 / -1;
+}
+
+.dash-week.dense {
+  gap: 2px;
+}
+
+.dash-week.dense .dash-week-label {
+  font-size: 0.62rem;
+  writing-mode: horizontal-tb;
+}
+
+.dash-week.dense .dash-week-nums {
+  font-size: 0.65rem;
 }
 
 .dash-pill {
@@ -3497,6 +3564,35 @@ table.tickets tbody tr.ticket-neon,
     padding-right: 12px;
   }
 
+  .dash-panel-tools {
+    width: 100%;
+    justify-content: stretch;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .dash-period {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  .dash-period-btn {
+    width: 100%;
+    text-align: center;
+    padding: 10px 8px;
+    min-height: 44px;
+  }
+
+  .dash-summary-pills {
+    width: 100%;
+  }
+
+  .dash-pill {
+    flex: 1 1 auto;
+    justify-content: space-between;
+  }
+
   .dash-week-bars {
     height: 96px;
   }
@@ -3698,5 +3794,368 @@ table.tickets tbody tr.ticket-neon,
   .sound-toggle.is-ringing,
   .ticket-alert {
     animation: none;
+  }
+}
+
+/* —— Yapılacaklar / Tasks —— */
+.tasks-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.task-composer {
+  margin: 0 16px 14px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background:
+    linear-gradient(180deg, #ffffff 0%, #f7fafc 100%);
+  box-shadow: var(--shadow-sm);
+  display: grid;
+  gap: 14px;
+}
+
+.task-composer.is-editing {
+  border-color: rgba(26, 155, 142, 0.35);
+  box-shadow: 0 0 0 3px rgba(26, 155, 142, 0.08);
+}
+
+.task-composer-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.task-composer-kicker {
+  margin: 0 0 2px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--accent-strong);
+}
+
+.task-composer-top h3 {
+  margin: 0;
+  font-size: 1.05rem;
+  letter-spacing: -0.02em;
+}
+
+.task-composer-fields {
+  display: grid;
+  gap: 12px;
+}
+
+.task-field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.task-field > span {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+.task-field .input,
+.task-field .select {
+  width: 100%;
+  min-height: 44px;
+}
+
+.task-field textarea.input {
+  min-height: 88px;
+  resize: vertical;
+  line-height: 1.45;
+}
+
+.task-assign-box {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid rgba(26, 155, 142, 0.22);
+  border-radius: 12px;
+  background: rgba(26, 155, 142, 0.06);
+}
+
+.task-assign-head {
+  display: grid;
+  gap: 2px;
+}
+
+.task-assign-head strong {
+  font-size: 0.9rem;
+  color: var(--accent-strong);
+}
+
+.task-assign-head span {
+  font-size: 0.78rem;
+  color: var(--ink-soft);
+  line-height: 1.4;
+}
+
+.task-quick-assign {
+  display: grid;
+  gap: 4px;
+  margin-top: 10px;
+  max-width: 280px;
+}
+
+.task-quick-assign > span {
+  font-size: 0.72rem;
+  font-weight: 650;
+  color: var(--ink-faint);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.task-quick-assign .select {
+  min-height: 40px;
+  font-size: 0.88rem;
+}
+
+.task-priority-seg {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+}
+
+.task-priority-opt {
+  border: 0;
+  background: transparent;
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 650;
+  min-height: 40px;
+  border-radius: 9px;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.task-priority-opt:hover {
+  background: var(--bg-soft);
+  color: var(--ink);
+}
+
+.task-priority-opt.active {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.task-priority-opt.prio-high.active {
+  background: var(--danger-soft, #fee2e2);
+  color: var(--danger);
+}
+
+.task-priority-opt.prio-low.active {
+  background: #eef2f6;
+  color: var(--ink-soft);
+}
+
+.task-composer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.task-composer-actions .btn {
+  min-height: 44px;
+}
+
+.task-list {
+  display: grid;
+  gap: 10px;
+  padding: 0 16px 18px;
+}
+
+.task-empty {
+  padding: 28px 8px;
+  text-align: center;
+}
+
+.task-card {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 12px;
+  align-items: start;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+}
+
+.task-card.status-done {
+  opacity: 0.78;
+  background: #f7f9fb;
+}
+
+.task-check {
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  border-radius: 12px;
+  border: 1.5px solid var(--line-strong);
+  background: #fff;
+  color: var(--ok);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  margin-top: 2px;
+}
+
+.task-check.done {
+  background: var(--ok-soft);
+  border-color: rgba(6, 118, 71, 0.35);
+}
+
+.task-check-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: #c5d0db;
+}
+
+.task-body {
+  min-width: 0;
+}
+
+.task-top {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.task-top h3 {
+  margin: 0;
+  font-size: 0.98rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.task-top h3.done {
+  text-decoration: line-through;
+  color: var(--ink-soft);
+}
+
+.task-priority {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: #eef2f6;
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+
+.task-priority.prio-high {
+  background: var(--danger-soft, #fee2e2);
+  color: var(--danger);
+}
+
+.task-priority.prio-low {
+  background: #eef2f6;
+  color: var(--ink-faint);
+}
+
+.task-desc {
+  margin: 6px 0 0;
+  color: var(--ink-soft);
+  font-size: 0.88rem;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.task-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin-top: 8px;
+  font-size: 0.78rem;
+  color: var(--ink-faint);
+}
+
+.task-meta strong {
+  color: var(--ink-soft);
+  font-weight: 600;
+}
+
+.task-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: stretch;
+}
+
+.task-delete-btn {
+  color: var(--danger) !important;
+}
+
+@media (max-width: 720px) {
+  .task-quick-assign {
+    max-width: none;
+  }
+
+  .task-card {
+    grid-template-columns: auto 1fr;
+  }
+
+  .task-actions {
+    grid-column: 2;
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+
+  .task-actions .btn {
+    min-height: 40px;
+  }
+}
+
+@media (max-width: 560px) {
+  .task-composer,
+  .task-list {
+    margin-left: 12px;
+    margin-right: 12px;
+  }
+
+  .task-composer {
+    padding: 14px;
+  }
+
+  .task-list {
+    margin-left: 0;
+    margin-right: 0;
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+
+  .task-composer-actions .btn {
+    width: 100%;
+  }
+
+  .tasks-filters .filters {
+    width: 100%;
+  }
+
+  .tasks-filters .chip {
+    flex: 1 1 auto;
+    justify-content: center;
+    min-height: 40px;
   }
 }

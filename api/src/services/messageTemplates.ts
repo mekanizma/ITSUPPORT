@@ -4,6 +4,10 @@ export function ticketLink(ticketId: string) {
   return `${env.APP_PUBLIC_URL}/tickets/${ticketId}`;
 }
 
+export function tasksLink() {
+  return `${env.APP_PUBLIC_URL}/tasks`;
+}
+
 export function formatSourceAssignedAckMessage(params: {
   assigneeName: string;
   ticketNumber?: string;
@@ -175,6 +179,114 @@ export function formatWhatsappDisconnectEmail(params: {
     </p>
     <p>Lütfen panelden yeniden bağlanın / Please reconnect from the panel.</p>
     <p><a href="${escapeHtml(`${panel}/whatsapp`)}">WhatsApp paneli / WhatsApp panel</a></p>
+  `;
+
+  return { subject, text, html };
+}
+
+export function formatTaskAssignmentEmail(params: {
+  title: string;
+  description?: string | null;
+  assigneeName: string;
+  actorName?: string | null;
+  priority?: string | null;
+}) {
+  const link = tasksLink();
+  const subject = `[IT] Size görev atandı / Task assigned to you: ${params.title}`;
+  const desc = (params.description || '').trim();
+  const descPreview =
+    desc.length > 500 ? `${desc.slice(0, 500)}…` : desc;
+  const text = [
+    `Merhaba / Hello ${params.assigneeName},`,
+    '',
+    `Size yeni bir görev atandı / A new task has been assigned to you.`,
+    '',
+    `Görev / Task: ${params.title}`,
+    params.priority ? `Öncelik / Priority: ${params.priority}` : null,
+    params.actorName ? `Atayan / Assigned by: ${params.actorName}` : null,
+    descPreview ? `Açıklama / Description: ${descPreview}` : null,
+    `Panel: ${link}`,
+    '',
+    'IT Destek / IT Support',
+  ]
+    .filter((line) => line !== null)
+    .join('\n');
+
+  const html = `
+    <p>Merhaba / Hello <strong>${escapeHtml(params.assigneeName)}</strong>,</p>
+    <p>Size yeni bir görev atandı / A new task has been assigned to you.</p>
+    <p>
+      <strong>Görev / Task:</strong> ${escapeHtml(params.title)}
+      ${
+        params.priority
+          ? `<br/><strong>Öncelik / Priority:</strong> ${escapeHtml(params.priority)}`
+          : ''
+      }
+      ${
+        params.actorName
+          ? `<br/><strong>Atayan / Assigned by:</strong> ${escapeHtml(params.actorName)}`
+          : ''
+      }
+    </p>
+    ${
+      descPreview
+        ? `<p><strong>Açıklama / Description:</strong><br/>${escapeHtml(descPreview).replace(/\n/g, '<br/>')}</p>`
+        : ''
+    }
+    <p><a href="${escapeHtml(link)}">Yapılacaklar / To-do list</a></p>
+  `;
+
+  return { subject, text, html };
+}
+
+export function formatNoteAddedEmail(params: {
+  ticketNumber: string;
+  summary: string;
+  ticketId: string;
+  note: string;
+  actorName?: string | null;
+  status?: string | null;
+}) {
+  const link = ticketLink(params.ticketId);
+  const subject = `[IT] Yeni not / New note: ${params.ticketNumber}`;
+  const notePreview =
+    params.note.length > 500 ? `${params.note.slice(0, 500)}…` : params.note;
+  const text = [
+    `Atandığınız talebe yeni bir not eklendi / A new note was added to a ticket assigned to you.`,
+    '',
+    `Talep no / Ticket no: ${params.ticketNumber}`,
+    `Özet / Summary: ${params.summary}`,
+    params.status ? `Durum / Status: ${params.status}` : null,
+    params.actorName ? `Notu ekleyen / Added by: ${params.actorName}` : null,
+    '',
+    `Not / Note:`,
+    notePreview,
+    '',
+    `Panel: ${link}`,
+    '',
+    'IT Destek / IT Support',
+  ]
+    .filter((line) => line !== null)
+    .join('\n');
+
+  const html = `
+    <p>Atandığınız talebe yeni bir not eklendi / A new note was added to a ticket assigned to you.</p>
+    <p>
+      <strong>Talep no / Ticket no:</strong> ${escapeHtml(params.ticketNumber)}<br/>
+      <strong>Özet / Summary:</strong> ${escapeHtml(params.summary)}
+      ${
+        params.status
+          ? `<br/><strong>Durum / Status:</strong> ${escapeHtml(params.status)}`
+          : ''
+      }
+      ${
+        params.actorName
+          ? `<br/><strong>Notu ekleyen / Added by:</strong> ${escapeHtml(params.actorName)}`
+          : ''
+      }
+    </p>
+    <p><strong>Not / Note:</strong><br/>${escapeHtml(notePreview).replace(/\n/g, '<br/>')}</p>
+    <p><a href="${escapeHtml(link)}">Panel</a></p>
   `;
 
   return { subject, text, html };

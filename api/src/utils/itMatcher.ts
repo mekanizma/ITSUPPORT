@@ -2,8 +2,14 @@ import {
   CAMPUS_DEFS,
   CAMPUS_IDS,
   KNOWN_LOCATION_LABELS,
+  OFFICE_DEFS,
+  OFFICE_IDS,
+  UNIT_DEFS,
+  UNIT_IDS,
   buildCampusLocationText,
   isCampusLocation,
+  isOfficeLocation,
+  isUnitLocation,
   matchKnownLocationInText,
   resolveKnownLabel,
   type LocationInfo,
@@ -15,8 +21,14 @@ export {
   CAMPUS_DEFS,
   CAMPUS_IDS,
   KNOWN_LOCATION_LABELS,
+  OFFICE_DEFS,
+  OFFICE_IDS,
+  UNIT_DEFS,
+  UNIT_IDS,
   buildCampusLocationText,
   isCampusLocation,
+  isOfficeLocation,
+  isUnitLocation,
 };
 
 const WORD = String.raw`(?<![\p{L}\p{N}_])`;
@@ -33,6 +45,13 @@ const ALL_LOCATION_IDS: TicketLocation[] = [
   'SUNRAYS',
   'ALTINKAYA',
   'DIS_HEKIMLIGI',
+  'OGRENCI_ISLERI',
+  'GENEL_MUHASEBE',
+  'OGRENCI_MUHASEBESI',
+  'INTERNATIONAL_OFFICE',
+  'DANISMA',
+  'GENEL_SEKRETERLIK',
+  'REKTORLUK',
   'DIGER',
 ];
 
@@ -140,8 +159,8 @@ export function parseLocationInput(raw: string): LocationInfo {
     if (loc === 'DIGER') return { location: 'DIGER', detail: null };
     if (loc === 'KONFERANS') return { location: 'KONFERANS', detail: 'Konferans' };
     if (loc === 'LAB') return { location: 'LAB', detail: 'Lab' };
-    if (isCampusLocation(loc)) {
-      const def = CAMPUS_DEFS.find((c) => c.id === loc)!;
+    if (isUnitLocation(loc)) {
+      const def = UNIT_DEFS.find((c) => c.id === loc)!;
       return { location: loc, detail: def.labelTr };
     }
     return { location: loc, detail: loc };
@@ -163,8 +182,8 @@ export function buildTicketSummary(text: string, maxLen = 120): string {
 }
 
 export const LOCATION_LABELS: Record<TicketLocation, string> = {
-  AS: 'AS',
-  CR: 'CR',
+  AS: 'AS Blok',
+  CR: 'CR Blok',
   KONFERANS: 'Konferans',
   LAB: 'Lab',
   CATALKOY: 'Çatalköy Yerleşkesi',
@@ -173,6 +192,13 @@ export const LOCATION_LABELS: Record<TicketLocation, string> = {
   SUNRAYS: 'Sunrays Yerleşkesi',
   ALTINKAYA: 'Altınkaya Yerleşkesi',
   DIS_HEKIMLIGI: 'Diş Hekimliği Fakültesi',
+  OGRENCI_ISLERI: 'Öğrenci İşleri',
+  GENEL_MUHASEBE: 'Genel Muhasebe',
+  OGRENCI_MUHASEBESI: 'Öğrenci Muhasebesi',
+  INTERNATIONAL_OFFICE: 'Uluslararası Ofis',
+  DANISMA: 'Danışma',
+  GENEL_SEKRETERLIK: 'Genel Sekreterlik',
+  REKTORLUK: 'Rektörlük',
   DIGER: 'Diğer',
 };
 

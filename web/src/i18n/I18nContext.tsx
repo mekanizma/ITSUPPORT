@@ -90,6 +90,13 @@ export function I18nProvider({ children }: { children: ReactNode }) {
           SUNRAYS: 'locSunrays',
           ALTINKAYA: 'locAltinkaya',
           DIS_HEKIMLIGI: 'locDisHekimligi',
+          OGRENCI_ISLERI: 'locOgrenciIsleri',
+          GENEL_MUHASEBE: 'locGenelMuhasebe',
+          OGRENCI_MUHASEBESI: 'locOgrenciMuhasebesi',
+          INTERNATIONAL_OFFICE: 'locInternationalOffice',
+          DANISMA: 'locDanisma',
+          GENEL_SEKRETERLIK: 'locGenelSekreterlik',
+          REKTORLUK: 'locRektorluk',
           DIGER: 'locDiger',
           '': 'locAll',
         };

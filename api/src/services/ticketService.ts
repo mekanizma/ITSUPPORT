@@ -2,6 +2,7 @@ import type { PoolClient } from 'pg';
 import { pool, query } from '../db/pool.js';
 import { env } from '../config/env.js';
 import {
+  ALL_TICKET_LOCATIONS,
   buildTicketSummary,
   detectLocation,
   detectLocationInfo,
@@ -24,6 +25,7 @@ import {
 import {
   markStaffAction,
   notifyAssigneeAssigned,
+  notifyAssigneesNoteAdded,
   notifyGroupAssigned,
   notifySourceGroupAssigned,
 } from './notificationService.js';
@@ -815,6 +817,16 @@ export async function addNote(
      VALUES ($1, $2, 'not', $3)`,
     [ticketId, userId, noteBody],
   );
+
+  // Durum fark etmeksizin: notu başkası eklediyse atanmış kişiye / gruba e-posta
+  void notifyAssigneesNoteAdded({
+    ticketId,
+    actorId: userId,
+    note: noteBody,
+  }).catch((err) =>
+    console.error('[mail] not bildirimi:', (err as Error).message),
+  );
+
   return { ok: true as const };
 }
 
@@ -942,6 +954,13 @@ export async function listTickets(filters: {
       'SUNRAYS',
       'ALTINKAYA',
       'DIS_HEKIMLIGI',
+      'OGRENCI_ISLERI',
+      'GENEL_MUHASEBE',
+      'OGRENCI_MUHASEBESI',
+      'INTERNATIONAL_OFFICE',
+      'DANISMA',
+      'GENEL_SEKRETERLIK',
+      'REKTORLUK',
       'DIGER',
     ].includes(filters.location)
   ) {
@@ -1086,44 +1105,138 @@ export async function getDashboardStats() {
   };
 }
 
-export async function getTicketReport() {
-  const [byLocation, byStatus, bySource, recent, topRooms] = await Promise.all([
-    query<{ location: string; count: string; open_count: string }>(
-      `SELECT location::text AS location,
-              COUNT(*)::text AS count,
-              COUNT(*) FILTER (WHERE status IN ('yeni','islemde','beklemede','sorun_devam'))::text AS open_count
-       FROM tickets
-       GROUP BY location
-       ORDER BY COUNT(*) DESC`,
-    ),
-    query<{ status: string; count: string }>(
-      `SELECT status::text AS status, COUNT(*)::text AS count
-       FROM tickets GROUP BY status`,
-    ),
-    query<{ source_type: string; count: string }>(
-      `SELECT source_type::text AS source_type, COUNT(*)::text AS count
-       FROM tickets GROUP BY source_type`,
-    ),
-    query<{ day: string; opened: string; closed: string }>(
-      `SELECT to_char(d::date, 'YYYY-MM-DD') AS day,
-              COUNT(t.id) FILTER (WHERE t.opened_at::date = d::date)::text AS opened,
-              COUNT(t.id) FILTER (WHERE t.resolved_at::date = d::date)::text AS closed
-       FROM generate_series(CURRENT_DATE - INTERVAL '6 days', CURRENT_DATE, INTERVAL '1 day') AS d
-       LEFT JOIN tickets t
-         ON t.opened_at::date = d::date OR t.resolved_at::date = d::date
-       GROUP BY d
-       ORDER BY d`,
-    ),
-    query<{ room: string; count: string }>(
-      `SELECT COALESCE(NULLIF(location_detail, ''), location::text) AS room,
-              COUNT(*)::text AS count
-       FROM tickets
-       WHERE location IS NOT NULL
-       GROUP BY 1
-       ORDER BY COUNT(*) DESC
-       LIMIT 8`,
-    ),
-  ]);
+export type ReportPeriod = 'week' | 'month' | 'all';
+
+function resolveReportPeriod(raw?: string | null): ReportPeriod {
+  if (raw === 'month' || raw === 'all') return raw;
+  return 'week';
+}
+
+function reportPeriodDays(period: ReportPeriod): number | null {
+  if (period === 'week') return 7;
+  if (period === 'month') return 30;
+  return null;
+}
+
+export async function getTicketReport(periodRaw?: string | null) {
+  const period = resolveReportPeriod(periodRaw);
+  const days = reportPeriodDays(period);
+
+  // Dönem filtresi: açılış tarihi aralığında (açık işler için dönem dışı kalanlar da
+  // "all" dışında period içinde açılanlarla sınırlı).
+  const periodClause =
+    days === null
+      ? 'TRUE'
+      : `opened_at >= (CURRENT_DATE - ($1::int - 1) * INTERVAL '1 day')`;
+  const periodParams: unknown[] = days === null ? [] : [days];
+
+  const [byLocation, byStatus, bySource, recent, topRooms, byUser] =
+    await Promise.all([
+      query<{ location: string; count: string; open_count: string }>(
+        `SELECT location::text AS location,
+                COUNT(*)::text AS count,
+                COUNT(*) FILTER (
+                  WHERE status IN ('yeni','islemde','beklemede','sorun_devam')
+                )::text AS open_count
+         FROM tickets
+         WHERE ${periodClause}
+         GROUP BY location
+         ORDER BY COUNT(*) DESC, location::text ASC`,
+        periodParams,
+      ),
+      query<{ status: string; count: string }>(
+        `SELECT status::text AS status, COUNT(*)::text AS count
+         FROM tickets
+         WHERE ${periodClause}
+         GROUP BY status`,
+        periodParams,
+      ),
+      query<{ source_type: string; count: string }>(
+        `SELECT source_type::text AS source_type, COUNT(*)::text AS count
+         FROM tickets
+         WHERE ${periodClause}
+         GROUP BY source_type`,
+        periodParams,
+      ),
+      query<{ day: string; opened: string; closed: string }>(
+        days === null
+          ? `SELECT to_char(d::date, 'YYYY-MM-DD') AS day,
+                    COUNT(t.id) FILTER (WHERE t.opened_at::date = d::date)::text AS opened,
+                    COUNT(t.id) FILTER (WHERE t.resolved_at::date = d::date)::text AS closed
+             FROM generate_series(CURRENT_DATE - INTERVAL '29 days', CURRENT_DATE, INTERVAL '1 day') AS d
+             LEFT JOIN tickets t
+               ON t.opened_at::date = d::date OR t.resolved_at::date = d::date
+             GROUP BY d
+             ORDER BY d`
+          : `SELECT to_char(d::date, 'YYYY-MM-DD') AS day,
+                    COUNT(t.id) FILTER (WHERE t.opened_at::date = d::date)::text AS opened,
+                    COUNT(t.id) FILTER (WHERE t.resolved_at::date = d::date)::text AS closed
+             FROM generate_series(
+               CURRENT_DATE - (($1::int - 1) * INTERVAL '1 day'),
+               CURRENT_DATE,
+               INTERVAL '1 day'
+             ) AS d
+             LEFT JOIN tickets t
+               ON t.opened_at::date = d::date OR t.resolved_at::date = d::date
+             GROUP BY d
+             ORDER BY d`,
+        days === null ? [] : [days],
+      ),
+      query<{ room: string; location: string; count: string }>(
+        `SELECT
+           CASE
+             WHEN NULLIF(btrim(location_detail), '') IS NOT NULL THEN btrim(location_detail)
+             WHEN location = 'AS' THEN 'AS'
+             WHEN location = 'CR' THEN 'CR'
+             WHEN location = 'KONFERANS' THEN 'Konferans'
+             WHEN location = 'LAB' THEN 'Lab'
+             WHEN location = 'CATALKOY' THEN 'Çatalköy Yerleşkesi'
+             WHEN location = 'SERINLI' THEN 'Serinli Yerleşkesi'
+             WHEN location = 'LIMAN' THEN 'Liman Yerleşkesi'
+             WHEN location = 'SUNRAYS' THEN 'Sunrays Yerleşkesi'
+             WHEN location = 'ALTINKAYA' THEN 'Altınkaya Yerleşkesi'
+             WHEN location = 'DIS_HEKIMLIGI' THEN 'Diş Hekimliği Fakültesi'
+             WHEN location = 'OGRENCI_ISLERI' THEN 'Öğrenci İşleri'
+             WHEN location = 'GENEL_MUHASEBE' THEN 'Genel Muhasebe'
+             WHEN location = 'OGRENCI_MUHASEBESI' THEN 'Öğrenci Muhasebesi'
+             WHEN location = 'INTERNATIONAL_OFFICE' THEN 'Uluslararası Ofis'
+             WHEN location = 'DANISMA' THEN 'Danışma'
+             WHEN location = 'GENEL_SEKRETERLIK' THEN 'Genel Sekreterlik'
+             WHEN location = 'REKTORLUK' THEN 'Rektörlük'
+             WHEN location = 'DIGER' THEN 'Diğer'
+             ELSE location::text
+           END AS room,
+           location::text AS location,
+           COUNT(*)::text AS count
+         FROM tickets
+         WHERE ${periodClause}
+         GROUP BY 1, 2
+         ORDER BY COUNT(*) DESC
+         LIMIT 8`,
+        periodParams,
+      ),
+      query<{
+        user_id: string | null;
+        full_name: string;
+        total: string;
+        open_count: string;
+        closed_count: string;
+      }>(
+        `SELECT u.id AS user_id,
+                COALESCE(u.full_name, 'Atanmamış') AS full_name,
+                COUNT(*)::text AS total,
+                COUNT(*) FILTER (
+                  WHERE t.status IN ('yeni','islemde','beklemede','sorun_devam')
+                )::text AS open_count,
+                COUNT(*) FILTER (WHERE t.status = 'cozuldu')::text AS closed_count
+         FROM tickets t
+         LEFT JOIN users u ON u.id = t.assignee_id
+         WHERE ${periodClause}
+         GROUP BY u.id, u.full_name
+         ORDER BY COUNT(*) DESC, full_name ASC`,
+        periodParams,
+      ),
+    ]);
 
   const statusMap: Record<string, number> = {
     yeni: 0,
@@ -1140,22 +1253,69 @@ export async function getTicketReport() {
   const open =
     statusMap.yeni + statusMap.islemde + statusMap.beklemede + statusMap.sorun_devam;
 
+  // Tüm bilinen lokasyonları sabit sırada döndür (eksikler 0) — kampüs/blok listesi tam görünsün
+  const locationCount = new Map(
+    byLocation.rows.map((r) => [
+      r.location,
+      { total: Number(r.count), open: Number(r.open_count) },
+    ]),
+  );
+  const byLocationOrdered: Array<{ location: string; total: number; open: number }> =
+    ALL_TICKET_LOCATIONS.map((loc) => ({
+      location: loc,
+      total: locationCount.get(loc)?.total ?? 0,
+      open: locationCount.get(loc)?.open ?? 0,
+    }));
+  // Bilinmeyen enum değerleri varsa ekle
+  for (const row of byLocation.rows) {
+    if (!ALL_TICKET_LOCATIONS.includes(row.location as TicketLocation)) {
+      byLocationOrdered.push({
+        location: row.location,
+        total: Number(row.count),
+        open: Number(row.open_count),
+      });
+    }
+  }
+  byLocationOrdered.sort((a, b) => {
+    if (b.total !== a.total) return b.total - a.total;
+    const ai = ALL_TICKET_LOCATIONS.indexOf(a.location as TicketLocation);
+    const bi = ALL_TICKET_LOCATIONS.indexOf(b.location as TicketLocation);
+    return (ai < 0 ? 999 : ai) - (bi < 0 ? 999 : bi);
+  });
+
+  // Dönemde kaydı olanlar önce; kayıt yoksa tüm bilinen lokasyonlar etiketleriyle listelenir
+  const byLocationVisible =
+    byLocationOrdered.some((r) => r.total > 0)
+      ? byLocationOrdered.filter((r) => r.total > 0)
+      : byLocationOrdered.filter((r) => r.location !== 'DIGER');
+
   return {
+    period,
+    days: days ?? 30,
     summary: {
       total,
       open,
       closed: statusMap.cozuldu,
       reopened: statusMap.sorun_devam,
     },
-    byLocation: byLocation.rows.map((r) => ({
-      location: r.location,
-      total: Number(r.count),
-      open: Number(r.open_count),
-    })),
+    byLocation: byLocationVisible,
     byStatus: statusMap,
     bySource: Object.fromEntries(
       bySource.rows.map((r) => [r.source_type, Number(r.count)]),
     ),
+    byUser: byUser.rows.map((r) => ({
+      userId: r.user_id,
+      fullName: r.full_name,
+      total: Number(r.total),
+      open: Number(r.open_count),
+      closed: Number(r.closed_count),
+    })),
+    timeline: recent.rows.map((r) => ({
+      day: r.day,
+      opened: Number(r.opened),
+      closed: Number(r.closed),
+    })),
+    /** Geriye uyumluluk */
     last7Days: recent.rows.map((r) => ({
       day: r.day,
       opened: Number(r.opened),
@@ -1163,6 +1323,7 @@ export async function getTicketReport() {
     })),
     topRooms: topRooms.rows.map((r) => ({
       room: r.room,
+      location: r.location,
       count: Number(r.count),
     })),
   };

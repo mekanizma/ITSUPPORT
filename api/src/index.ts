@@ -6,6 +6,7 @@ import { startNotificationScheduler } from './jobs/notificationScheduler.js';
 import { isEmailConfigured } from './services/emailService.js';
 import authRoutes from './routes/auth.js';
 import ticketRoutes from './routes/tickets.js';
+import taskRoutes from './routes/tasks.js';
 import userRoutes from './routes/users.js';
 import groupRoutes from './routes/groups.js';
 import whatsappRoutes from './routes/whatsapp.js';
@@ -28,6 +29,7 @@ app.get('/health', (_req, res) => {
 
 app.use('/api/auth', authRoutes);
 app.use('/api/tickets', ticketRoutes);
+app.use('/api/tasks', taskRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/groups', groupRoutes);
 app.use('/api/whatsapp', whatsappRoutes);

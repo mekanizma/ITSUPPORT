@@ -18,6 +18,13 @@ export type TicketLocation =
   | 'SUNRAYS'
   | 'ALTINKAYA'
   | 'DIS_HEKIMLIGI'
+  | 'OGRENCI_ISLERI'
+  | 'GENEL_MUHASEBE'
+  | 'OGRENCI_MUHASEBESI'
+  | 'INTERNATIONAL_OFFICE'
+  | 'DANISMA'
+  | 'GENEL_SEKRETERLIK'
+  | 'REKTORLUK'
   | 'DIGER';
 
 export interface User {
@@ -81,6 +88,25 @@ export interface TicketEvent {
   created_at: string;
 }
 
+export type TaskStatus = 'open' | 'done';
+export type TaskPriority = 'low' | 'normal' | 'high';
+
+export interface Task {
+  id: string;
+  title: string;
+  description: string | null;
+  status: TaskStatus;
+  priority: TaskPriority;
+  createdById: string;
+  createdByName: string;
+  assigneeId: string;
+  assigneeName: string;
+  dueAt: string | null;
+  completedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface WhatsappSettings {
   connection_status: string;
   connected_phone: string | null;
@@ -104,8 +130,8 @@ export const STATUS_LABELS: Record<TicketStatus, string> = {
 };
 
 export const LOCATION_LABELS: Record<TicketLocation, string> = {
-  AS: 'AS',
-  CR: 'CR',
+  AS: 'AS Blok',
+  CR: 'CR Blok',
   KONFERANS: 'Konferans',
   LAB: 'Lab',
   CATALKOY: 'Çatalköy Yerleşkesi',
@@ -114,6 +140,13 @@ export const LOCATION_LABELS: Record<TicketLocation, string> = {
   SUNRAYS: 'Sunrays Yerleşkesi',
   ALTINKAYA: 'Altınkaya Yerleşkesi',
   DIS_HEKIMLIGI: 'Diş Hekimliği Fakültesi',
+  OGRENCI_ISLERI: 'Öğrenci İşleri',
+  GENEL_MUHASEBE: 'Genel Muhasebe',
+  OGRENCI_MUHASEBESI: 'Öğrenci Muhasebesi',
+  INTERNATIONAL_OFFICE: 'Uluslararası Ofis',
+  DANISMA: 'Danışma',
+  GENEL_SEKRETERLIK: 'Genel Sekreterlik',
+  REKTORLUK: 'Rektörlük',
   DIGER: 'Diğer',
 };
 

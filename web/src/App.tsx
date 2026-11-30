@@ -8,6 +8,7 @@ import { TicketsPage } from './pages/TicketsPage';
 import { TicketDetailPage } from './pages/TicketDetailPage';
 import { WhatsappPage } from './pages/WhatsappPage';
 import { UsersPage } from './pages/UsersPage';
+import { TasksPage } from './pages/TasksPage';
 
 function Protected({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
@@ -44,6 +45,7 @@ export default function App() {
         <Route index element={<DashboardPage />} />
         <Route path="tickets" element={<TicketsPage />} />
         <Route path="tickets/:id" element={<TicketDetailPage />} />
+        <Route path="tasks" element={<TasksPage />} />
         <Route
           path="whatsapp"
           element={

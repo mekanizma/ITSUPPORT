@@ -41,6 +41,13 @@ export function TicketDetailPage() {
     SUNRAYS: locationLabel('SUNRAYS'),
     ALTINKAYA: locationLabel('ALTINKAYA'),
     DIS_HEKIMLIGI: locationLabel('DIS_HEKIMLIGI'),
+    OGRENCI_ISLERI: locationLabel('OGRENCI_ISLERI'),
+    GENEL_MUHASEBE: locationLabel('GENEL_MUHASEBE'),
+    OGRENCI_MUHASEBESI: locationLabel('OGRENCI_MUHASEBESI'),
+    INTERNATIONAL_OFFICE: locationLabel('INTERNATIONAL_OFFICE'),
+    DANISMA: locationLabel('DANISMA'),
+    GENEL_SEKRETERLIK: locationLabel('GENEL_SEKRETERLIK'),
+    REKTORLUK: locationLabel('REKTORLUK'),
     DIGER: locationLabel('DIGER'),
   } as Record<TicketLocation, string>;
 

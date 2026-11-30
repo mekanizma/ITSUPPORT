@@ -20,6 +20,7 @@ export function Layout() {
       sub: isAdmin ? t('pageHomeSub') : t('pageHomeSubTech'),
     },
     '/tickets': { title: t('pageTickets'), sub: t('pageTicketsSub') },
+    '/tasks': { title: t('pageTasks'), sub: t('pageTasksSub') },
     '/whatsapp': { title: t('pageWhatsapp'), sub: t('pageWhatsappSub') },
     '/users': { title: t('pageUsers'), sub: t('pageUsersSub') },
   };
@@ -47,6 +48,10 @@ export function Layout() {
           <NavLink to="/tickets">
             <IconTickets />
             {t('navTickets')}
+          </NavLink>
+          <NavLink to="/tasks">
+            <IconTasks />
+            {t('navTasks')}
           </NavLink>
           {user?.role === 'admin' && (
             <>
@@ -132,6 +137,42 @@ function IconTickets() {
         strokeWidth="1.8"
       />
       <path d="M9 10h.01M9 14h6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function IconTasks() {
+  return (
+    <svg className="nav-ico" viewBox="0 0 24 24" fill="none" aria-hidden>
+      <path
+        d="M8 6h11M8 12h11M8 18h11"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      />
+      <path
+        d="M4.5 6.2 5.7 7.4 7.8 5"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M4.5 12.2 5.7 13.4 7.8 11"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <rect
+        x="3.6"
+        y="16.4"
+        width="4"
+        height="4"
+        rx="1"
+        stroke="currentColor"
+        strokeWidth="1.8"
+      />
     </svg>
   );
 }

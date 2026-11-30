@@ -1,17 +1,27 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useI18n } from '../i18n/I18nContext';
 import type { TicketLocation } from '../types';
+import { LOCATION_LABELS } from '../types';
 import { LocationPicker } from './LocationPicker';
+
+type UnitLabelKey =
+  | 'locCatalkoy'
+  | 'locSerinli'
+  | 'locLiman'
+  | 'locSunrays'
+  | 'locAltinkaya'
+  | 'locDisHekimligi'
+  | 'locOgrenciIsleri'
+  | 'locGenelMuhasebe'
+  | 'locOgrenciMuhasebesi'
+  | 'locInternationalOffice'
+  | 'locDanisma'
+  | 'locGenelSekreterlik'
+  | 'locRektorluk';
 
 export const CAMPUS_OPTIONS: Array<{
   id: TicketLocation;
-  labelKey:
-    | 'locCatalkoy'
-    | 'locSerinli'
-    | 'locLiman'
-    | 'locSunrays'
-    | 'locAltinkaya'
-    | 'locDisHekimligi';
+  labelKey: UnitLabelKey;
 }> = [
   { id: 'CATALKOY', labelKey: 'locCatalkoy' },
   { id: 'SERINLI', labelKey: 'locSerinli' },
@@ -21,9 +31,49 @@ export const CAMPUS_OPTIONS: Array<{
   { id: 'DIS_HEKIMLIGI', labelKey: 'locDisHekimligi' },
 ];
 
-const CAMPUS_IDS = new Set(CAMPUS_OPTIONS.map((c) => c.id));
+export const OFFICE_OPTIONS: Array<{
+  id: TicketLocation;
+  labelKey: UnitLabelKey;
+}> = [
+  { id: 'OGRENCI_ISLERI', labelKey: 'locOgrenciIsleri' },
+  { id: 'GENEL_MUHASEBE', labelKey: 'locGenelMuhasebe' },
+  { id: 'OGRENCI_MUHASEBESI', labelKey: 'locOgrenciMuhasebesi' },
+  { id: 'INTERNATIONAL_OFFICE', labelKey: 'locInternationalOffice' },
+  { id: 'DANISMA', labelKey: 'locDanisma' },
+  { id: 'GENEL_SEKRETERLIK', labelKey: 'locGenelSekreterlik' },
+  { id: 'REKTORLUK', labelKey: 'locRektorluk' },
+];
 
-function parseExisting(value: string): { campus: TicketLocation | ''; room: string; free: string } {
+export const UNIT_OPTIONS = [...CAMPUS_OPTIONS, ...OFFICE_OPTIONS];
+
+const UNIT_IDS = new Set(UNIT_OPTIONS.map((c) => c.id));
+
+const UNIT_ALIASES: Record<string, string[]> = {
+  CATALKOY: ['CATALKOY', 'CATALKOYYERLESKESI'],
+  SERINLI: ['SERINLI', 'SERINLIYERLESKESI'],
+  LIMAN: ['LIMAN', 'LIMANYERLESKESI'],
+  SUNRAYS: ['SUNRAYS', 'SUNRAYSYERLESKESI'],
+  ALTINKAYA: ['ALTINKAYA', 'ALTINKAYAYERLESKESI'],
+  DIS_HEKIMLIGI: ['DISHEKIMLIGI', 'DISHEKIMLIGIFAKULTESI', 'DISFAKULTESI'],
+  OGRENCI_ISLERI: ['OGRENCIISLERI', 'STUDENTAFFAIRS'],
+  GENEL_MUHASEBE: ['GENELMUHASEBE', 'GENERALACCOUNTING'],
+  OGRENCI_MUHASEBESI: ['OGRENCIMUHASEBESI', 'STUDENTACCOUNTING'],
+  INTERNATIONAL_OFFICE: [
+    'INTERNATIONALOFFICE',
+    'ULUSLARARASIOFIS',
+    'INTOOFFICE',
+    'INTLOFFICE',
+  ],
+  DANISMA: ['DANISMA', 'INFORMATIONDESK', 'INFODESK', 'RECEPTION'],
+  GENEL_SEKRETERLIK: ['GENELSEKRETERLIK', 'GENERALSECRETARIAT'],
+  REKTORLUK: ['REKTORLUK', 'RECTORATE', 'RECTORSOFFICE'],
+};
+
+function parseExisting(value: string): {
+  campus: TicketLocation | '';
+  room: string;
+  free: string;
+} {
   const raw = value.trim();
   if (!raw) return { campus: '', room: '', free: '' };
 
@@ -32,16 +82,8 @@ function parseExisting(value: string): { campus: TicketLocation | ''; room: stri
     .replace(/İ/g, 'I')
     .replace(/[^A-Z0-9]/g, '');
 
-  for (const opt of CAMPUS_OPTIONS) {
-    const aliases: Record<string, string[]> = {
-      CATALKOY: ['CATALKOY', 'CATALKOYYERLESKESI'],
-      SERINLI: ['SERINLI', 'SERINLIYERLESKESI'],
-      LIMAN: ['LIMAN', 'LIMANYERLESKESI'],
-      SUNRAYS: ['SUNRAYS', 'SUNRAYSYERLESKESI'],
-      ALTINKAYA: ['ALTINKAYA', 'ALTINKAYAYERLESKESI'],
-      DIS_HEKIMLIGI: ['DISHEKIMLIGI', 'DISHEKIMLIGIFAKULTESI', 'DISFAKULTESI'],
-    };
-    const keys = aliases[opt.id] || [];
+  for (const opt of UNIT_OPTIONS) {
+    const keys = UNIT_ALIASES[opt.id] || [];
     for (const key of keys) {
       if (compact.startsWith(key) || compact.includes(key)) {
         const parts = raw.split(/[·•\-–|/]/).map((p) => p.trim());
@@ -74,7 +116,7 @@ export function CampusLocationFields({
   onChange,
   disabled,
 }: CampusLocationFieldsProps) {
-  const { t, lang } = useI18n();
+  const { t } = useI18n();
   const parsed = useMemo(() => parseExisting(value), [value]);
   const [mode, setMode] = useState<'campus' | 'room'>(() =>
     parsed.campus ? 'campus' : 'room',
@@ -96,18 +138,33 @@ export function CampusLocationFields({
       onChange(nextRoom.trim());
       return;
     }
-    const label = t(
-      CAMPUS_OPTIONS.find((c) => c.id === nextCampus)!.labelKey,
-    );
-    const short =
-      lang === 'en'
-        ? label.replace(/ Campus$/i, '').replace(/^Faculty of /i, '')
-        : label.replace(/ Yerleşkesi$/i, '').replace(/ Fakültesi$/i, '');
+    // Saklama her zaman Türkçe kanonik etiket; arayüz t() ile diline göre gösterir
+    const canonical = LOCATION_LABELS[nextCampus] || nextCampus;
+    const short = canonical
+      .replace(/ Yerleşkesi$/i, '')
+      .replace(/ Fakültesi$/i, '');
     const roomText = nextRoom.trim();
-    onChange(roomText ? `${short} · ${roomText}` : label);
+    onChange(roomText ? `${short} · ${roomText}` : canonical);
   }
 
-  const roomOptions = options.filter((o) => !CAMPUS_OPTIONS.some((c) => o.includes(c.id) || o === t(c.labelKey)));
+  const roomOptions = options.filter((o) => {
+    const key = o
+      .toLocaleUpperCase('tr-TR')
+      .replace(/İ/g, 'I')
+      .replace(/[^A-Z0-9]/g, '');
+    return !UNIT_OPTIONS.some((c) => {
+      const idKey = c.id.replace(/_/g, '');
+      const tr = LOCATION_LABELS[c.id]
+        .toLocaleUpperCase('tr-TR')
+        .replace(/İ/g, 'I')
+        .replace(/[^A-Z0-9]/g, '');
+      const en = t(c.labelKey)
+        .toLocaleUpperCase('tr-TR')
+        .replace(/İ/g, 'I')
+        .replace(/[^A-Z0-9]/g, '');
+      return key.includes(idKey) || key === tr || key === en || o === t(c.labelKey);
+    });
+  });
 
   return (
     <div className="campus-location-fields">
@@ -149,11 +206,20 @@ export function CampusLocationFields({
               }}
             >
               <option value="">{t('selectCampusPlaceholder')}</option>
-              {CAMPUS_OPTIONS.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {t(c.labelKey)}
-                </option>
-              ))}
+              <optgroup label={t('campusGroup')}>
+                {CAMPUS_OPTIONS.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {t(c.labelKey)}
+                  </option>
+                ))}
+              </optgroup>
+              <optgroup label={t('officeGroup')}>
+                {OFFICE_OPTIONS.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {t(c.labelKey)}
+                  </option>
+                ))}
+              </optgroup>
             </select>
           </label>
           <label>
@@ -188,5 +254,5 @@ export function CampusLocationFields({
 }
 
 export function isCampusLocationId(id: string) {
-  return CAMPUS_IDS.has(id as TicketLocation);
+  return UNIT_IDS.has(id as TicketLocation);
 }

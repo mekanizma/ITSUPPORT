@@ -23,6 +23,7 @@ import {
   ALL_TICKET_LOCATIONS,
   CAMPUS_DEFS,
   KNOWN_LOCATION_LABELS,
+  OFFICE_DEFS,
   type TicketLocation,
 } from '../utils/itMatcher.js';
 
@@ -37,6 +38,13 @@ const locationEnum = z.enum([
   'SUNRAYS',
   'ALTINKAYA',
   'DIS_HEKIMLIGI',
+  'OGRENCI_ISLERI',
+  'GENEL_MUHASEBE',
+  'OGRENCI_MUHASEBESI',
+  'INTERNATIONAL_OFFICE',
+  'DANISMA',
+  'GENEL_SEKRETERLIK',
+  'REKTORLUK',
   'DIGER',
 ]);
 
@@ -48,8 +56,10 @@ router.get('/stats', async (_req, res) => {
   res.json(stats);
 });
 
-router.get('/report', requireRole('admin'), async (_req, res) => {
-  const report = await getTicketReport();
+router.get('/report', requireRole('admin'), async (req, res) => {
+  const period =
+    typeof req.query.period === 'string' ? req.query.period : undefined;
+  const report = await getTicketReport(period);
   res.json(report);
 });
 
@@ -57,6 +67,11 @@ router.get('/locations', async (_req, res) => {
   res.json({
     locations: KNOWN_LOCATION_LABELS,
     campuses: CAMPUS_DEFS.map((c) => ({
+      id: c.id,
+      labelTr: c.labelTr,
+      labelEn: c.labelEn,
+    })),
+    offices: OFFICE_DEFS.map((c) => ({
       id: c.id,
       labelTr: c.labelTr,
       labelEn: c.labelEn,
