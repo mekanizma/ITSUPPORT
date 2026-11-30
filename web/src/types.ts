@@ -101,6 +101,8 @@ export interface Task {
   createdByName: string;
   assigneeId: string;
   assigneeName: string;
+  completedById?: string | null;
+  completedByName?: string | null;
   dueAt: string | null;
   completedAt: string | null;
   createdAt: string;

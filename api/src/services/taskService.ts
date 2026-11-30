@@ -20,6 +20,8 @@ export interface TaskRow {
   createdByName: string;
   assigneeId: string;
   assigneeName: string;
+  completedById: string | null;
+  completedByName: string | null;
   dueAt: string | null;
   completedAt: string | null;
   createdAt: string;
@@ -36,6 +38,8 @@ const selectSql = `
          cb.full_name AS "createdByName",
          t.assignee_id AS "assigneeId",
          a.full_name AS "assigneeName",
+         t.completed_by_id AS "completedById",
+         cp.full_name AS "completedByName",
          to_char(t.due_at, 'YYYY-MM-DD') AS "dueAt",
          t.completed_at AS "completedAt",
          t.created_at AS "createdAt",
@@ -43,6 +47,7 @@ const selectSql = `
   FROM tasks t
   JOIN users cb ON cb.id = t.created_by_id
   JOIN users a ON a.id = t.assignee_id
+  LEFT JOIN users cp ON cp.id = t.completed_by_id
 `;
 
 export async function listTasks(params: {
@@ -213,10 +218,19 @@ export async function updateTask(params: {
   }
 
   const status = params.status || (task.status as TaskStatus);
+  const becomingDone = status === 'done' && task.status !== 'done';
+  const becomingOpen = status === 'open' && task.status === 'done';
   const completedAt =
     status === 'done'
-      ? task.completedAt || new Date().toISOString()
+      ? becomingDone
+        ? new Date().toISOString()
+        : task.completedAt || new Date().toISOString()
       : null;
+  const completedById = becomingDone
+    ? params.userId
+    : becomingOpen
+      ? null
+      : task.completedById;
 
   await query(
     `UPDATE tasks
@@ -227,8 +241,9 @@ export async function updateTask(params: {
          due_at = $5::date,
          status = $6::task_status,
          completed_at = $7,
+         completed_by_id = $8,
          updated_at = NOW()
-     WHERE id = $8`,
+     WHERE id = $9`,
     [
       title,
       description,
@@ -237,6 +252,7 @@ export async function updateTask(params: {
       dueAt,
       status,
       completedAt,
+      completedById,
       params.taskId,
     ],
   );

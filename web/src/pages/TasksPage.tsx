@@ -29,6 +29,8 @@ export function TasksPage() {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('open');
   const [editing, setEditing] = useState<Task | null>(null);
   const [pendingDelete, setPendingDelete] = useState<Task | null>(null);
+  const [pendingComplete, setPendingComplete] = useState<Task | null>(null);
+  const [pendingReopen, setPendingReopen] = useState<Task | null>(null);
   const [form, setForm] = useState({
     title: '',
     description: '',
@@ -157,15 +159,17 @@ export function TasksPage() {
     }
   }
 
-  async function toggleStatus(task: Task) {
-    const next: TaskStatus = task.status === 'open' ? 'done' : 'open';
+  async function setTaskStatus(task: Task, status: TaskStatus) {
     setBusy(true);
     setError('');
+    setInfo('');
     try {
       await api(`/api/tasks/${task.id}`, {
         method: 'PATCH',
-        body: JSON.stringify({ status: next }),
+        body: JSON.stringify({ status }),
       });
+      setPendingComplete(null);
+      setPendingReopen(null);
       await load();
     } catch (err) {
       setError((err as Error).message);
@@ -398,21 +402,12 @@ export function TasksPage() {
               key={task.id}
               className={`task-card status-${task.status}`}
             >
-              <button
-                type="button"
-                className={`task-check${task.status === 'done' ? ' done' : ''}`}
-                aria-label={
-                  task.status === 'done' ? t('taskMarkOpen') : t('taskMarkDone')
-                }
-                disabled={busy}
-                onClick={() => toggleStatus(task)}
+              <div
+                className={`task-status-badge${task.status === 'done' ? ' done' : ''}`}
+                aria-hidden
               >
-                {task.status === 'done' ? (
-                  <CheckIcon />
-                ) : (
-                  <span className="task-check-dot" />
-                )}
-              </button>
+                {task.status === 'done' ? <CheckIcon /> : <span className="task-check-dot" />}
+              </div>
 
               <div className="task-body">
                 <div className="task-top">
@@ -435,23 +430,53 @@ export function TasksPage() {
                       {t('taskCreatedBy')}: {task.createdByName}
                     </span>
                   )}
+                  {task.status === 'done' && task.completedByName && (
+                    <span className="task-completed-by">
+                      {t('taskCompletedBy')}:{' '}
+                      <strong>{task.completedByName}</strong>
+                    </span>
+                  )}
                 </div>
-                <label className="task-quick-assign">
-                  <span>{t('taskQuickAssign')}</span>
-                  <select
-                    className="select"
-                    value={task.assigneeId}
-                    disabled={busy || task.status === 'done'}
-                    onChange={(e) => quickAssign(task, e.target.value)}
-                  >
-                    {assignees.map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {a.fullName}
-                        {a.id === user?.id ? ` (${t('you')})` : ''}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                {task.status === 'open' && (
+                  <label className="task-quick-assign">
+                    <span>{t('taskQuickAssign')}</span>
+                    <select
+                      className="select"
+                      value={task.assigneeId}
+                      disabled={busy}
+                      onChange={(e) => quickAssign(task, e.target.value)}
+                    >
+                      {assignees.map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.fullName}
+                          {a.id === user?.id ? ` (${t('you')})` : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                <div className="task-card-cta">
+                  {task.status === 'open' ? (
+                    <button
+                      type="button"
+                      className="btn btn-complete"
+                      disabled={busy}
+                      onClick={() => setPendingComplete(task)}
+                    >
+                      <CheckIcon />
+                      {t('taskComplete')}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn btn-ghost"
+                      disabled={busy}
+                      onClick={() => setPendingReopen(task)}
+                    >
+                      {t('taskReopen')}
+                    </button>
+                  )}
+                </div>
               </div>
 
               <div className="task-actions">
@@ -478,6 +503,36 @@ export function TasksPage() {
           ))}
         </div>
       </section>
+
+      <ConfirmDialog
+        open={Boolean(pendingComplete)}
+        title={t('taskCompleteTitle')}
+        message={t('taskCompleteConfirm', {
+          title: pendingComplete?.title || '',
+        })}
+        confirmLabel={t('yes')}
+        cancelLabel={t('no')}
+        busy={busy}
+        onConfirm={() => {
+          if (pendingComplete) void setTaskStatus(pendingComplete, 'done');
+        }}
+        onCancel={() => setPendingComplete(null)}
+      />
+
+      <ConfirmDialog
+        open={Boolean(pendingReopen)}
+        title={t('taskReopenTitle')}
+        message={t('taskReopenConfirm', {
+          title: pendingReopen?.title || '',
+        })}
+        confirmLabel={t('yes')}
+        cancelLabel={t('no')}
+        busy={busy}
+        onConfirm={() => {
+          if (pendingReopen) void setTaskStatus(pendingReopen, 'open');
+        }}
+        onCancel={() => setPendingReopen(null)}
+      />
 
       <ConfirmDialog
         open={Boolean(pendingDelete)}
