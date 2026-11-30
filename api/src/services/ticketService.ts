@@ -15,8 +15,10 @@ import { phonesMatch } from '../utils/phone.js';
 import {
   isThumbsUpEmoji,
   messageIdLookupCandidates,
+  namesMatch,
   normalizeWaUsername,
   resolveReactorPhone,
+  usernameMatchesIdentity,
 } from '../utils/waIdentity.js';
 import {
   formatSourceAssignedAckMessage,
@@ -259,7 +261,7 @@ export async function assignTicketByReaction(params: {
 
   const phone = resolveReactorPhone(params.reactorWaId, params.reactorPhone);
   const username = normalizeWaUsername(params.reactorUsername);
-  const nameKey = params.reactorName?.trim().toLocaleLowerCase('tr-TR') || null;
+  const reactorName = params.reactorName?.trim() || null;
 
   const users = await query<{
     id: string;
@@ -273,28 +275,32 @@ export async function assignTicketByReaction(params: {
      WHERE is_active = TRUE`,
   );
 
+  // 1) Telefon — yabancı ülke kodu farkı da dahil (ülke kodu ayırt etmesin)
   let matched =
     phone
       ? users.rows.find((u) => u.wa_phone && phonesMatch(u.wa_phone, phone))
       : undefined;
 
-  if (!matched && username) {
-    matched = users.rows.find(
-      (u) => normalizeWaUsername(u.wa_username) === username,
+  // 2) WhatsApp @username (numara olmasa / yabancı olsa da)
+  if (!matched && (username || params.reactorUsername || reactorName)) {
+    matched = users.rows.find((u) =>
+      usernameMatchesIdentity(u.wa_username, [
+        username,
+        params.reactorUsername,
+        reactorName,
+      ]),
     );
   }
 
-  // Pushname / görünen ad, kayıtlı username ile aynıysa eşle
-  if (!matched && nameKey) {
-    matched = users.rows.find((u) => {
-      const uname = normalizeWaUsername(u.wa_username);
-      return uname && uname === normalizeWaUsername(nameKey);
-    });
+  // 3) Görünen ad ↔ personel adı (esnek)
+  if (!matched && reactorName) {
+    matched = users.rows.find((u) => namesMatch(u.full_name, reactorName));
   }
 
-  if (!matched && nameKey) {
-    matched = users.rows.find(
-      (u) => u.full_name.trim().toLocaleLowerCase('tr-TR') === nameKey,
+  // 4) Görünen ad ↔ kayıtlı username sıkıştırılmış
+  if (!matched && reactorName) {
+    matched = users.rows.find((u) =>
+      usernameMatchesIdentity(u.wa_username, [reactorName]),
     );
   }
 

@@ -12,6 +12,79 @@ export function normalizeWaUsername(raw: string | null | undefined): string | nu
   return value;
 }
 
+/**
+ * İsim / kullanıcı adı karşılaştırması için sıkıştırılmış anahtar.
+ * "Bilal Mahfouth", "bilal.mahfouth", "Bilâl" → bilalmahfouth / bilal
+ */
+export function compactIdentityKey(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const value = String(raw)
+    .normalize('NFC')
+    .toLocaleLowerCase('tr-TR')
+    .replace(/ı/g, 'i')
+    .replace(/İ/g, 'i')
+    .replace(/ğ/g, 'g')
+    .replace(/ü/g, 'u')
+    .replace(/ş/g, 's')
+    .replace(/ö/g, 'o')
+    .replace(/ç/g, 'c')
+    .replace(/â/g, 'a')
+    .replace(/ê/g, 'e')
+    .replace(/î/g, 'i')
+    .replace(/ô/g, 'o')
+    .replace(/û/g, 'u')
+    .replace(/[^a-z0-9]/g, '');
+  return value.length >= 3 ? value : null;
+}
+
+/** Görünen ad / kayıtlı ad esnek eşlemesi. */
+export function namesMatch(
+  a: string | null | undefined,
+  b: string | null | undefined,
+): boolean {
+  if (!a || !b) return false;
+  const left = a.trim().toLocaleLowerCase('tr-TR').replace(/\s+/g, ' ');
+  const right = b.trim().toLocaleLowerCase('tr-TR').replace(/\s+/g, ' ');
+  if (!left || !right) return false;
+  if (left === right) return true;
+
+  const ca = compactIdentityKey(left);
+  const cb = compactIdentityKey(right);
+  if (ca && cb && ca === cb) return true;
+
+  const ta = left.split(' ').filter(Boolean);
+  const tb = right.split(' ').filter(Boolean);
+  if (ta.length >= 2 && tb.length >= 2) {
+    // İlk + son token (Bilal Mahfouth ≈ Bilal A. Mahfouth)
+    if (ta[0] === tb[0] && ta[ta.length - 1] === tb[tb.length - 1]) return true;
+  }
+  return false;
+}
+
+/**
+ * WA kullanıcı adı ile isim / kayıtlı username eşlemesi.
+ * Yabancı numara olmasa da username veya isimle bulunabilsin.
+ */
+export function usernameMatchesIdentity(
+  storedUsername: string | null | undefined,
+  candidates: Array<string | null | undefined>,
+): boolean {
+  const stored = normalizeWaUsername(storedUsername);
+  const storedCompact = compactIdentityKey(storedUsername);
+  if (!stored && !storedCompact) return false;
+
+  for (const raw of candidates) {
+    if (!raw) continue;
+    const asUser = normalizeWaUsername(raw);
+    if (stored && asUser && stored === asUser) return true;
+
+    const compact = compactIdentityKey(raw);
+    if (storedCompact && compact && storedCompact === compact) return true;
+    if (stored && compact && stored.replace(/\./g, '') === compact) return true;
+  }
+  return false;
+}
+
 /** 👍 ve ten rengi / VS16 varyantları. */
 export function isThumbsUpEmoji(reaction: string | null | undefined): boolean {
   const value = (reaction || '').trim();

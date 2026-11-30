@@ -878,8 +878,20 @@ class WhatsappManager {
       .replace(/^@+/, '')
       .toLocaleLowerCase('en-US');
     if (value.length < 3 || value.length > 30) return null;
+    // Boşluklu görünen ad (@username değil) username sayılmaz
+    if (/\s/.test(value)) return null;
     if (!/^[a-z0-9._]+$/.test(value)) return null;
     return value;
+  }
+
+  /** Gerçek telefon: 7–15 hane. LID / dahili WA id'lerini telefon sanma. */
+  private normalizePhoneDigits(raw: string | null | undefined): string | null {
+    if (!raw) return null;
+    const digits = String(raw)
+      .replace(/@.+$/, '')
+      .replace(/\D+/g, '');
+    if (digits.length < 7 || digits.length > 15) return null;
+    return digits;
   }
 
   private async resolveReactor(senderId: string): Promise<{
@@ -900,39 +912,51 @@ class WhatsappManager {
             getContactById: (id: string) => Promise<{
               pushname?: string;
               name?: string;
+              shortName?: string;
+              verifiedName?: string;
               number?: string;
               username?: string;
+              handle?: string;
               id?: { _serialized?: string; user?: string; $1?: string };
             }>;
           }
         ).getContactById(senderId)) as {
           pushname?: string;
           name?: string;
+          shortName?: string;
+          verifiedName?: string;
           number?: string;
           username?: string;
+          handle?: string;
           id?: { _serialized?: string; user?: string; $1?: string };
         };
 
-        reactorName = contact.pushname || contact.name || contact.number || null;
+        reactorName =
+          contact.pushname ||
+          contact.name ||
+          contact.verifiedName ||
+          contact.shortName ||
+          contact.number ||
+          null;
+        // Sadece gerçek @username; pushname boşluklu olabilir, username sayma
         reactorUsername =
           this.normalizeUsername(contact.username) ||
-          this.normalizeUsername(contact.pushname) ||
+          this.normalizeUsername(contact.handle) ||
           null;
-        const numberDigits = String(contact.number || '')
-          .replace(/@.+$/, '')
-          .replace(/\D+/g, '');
-        if (numberDigits.length >= 7) {
+        const numberDigits = this.normalizePhoneDigits(contact.number);
+        if (numberDigits) {
           reactorPhone = numberDigits;
           reactorWaId = `${numberDigits}@c.us`;
         } else {
           const idSerialized =
             contact.id?._serialized || contact.id?.$1 || contact.id?.user || '';
-          const idDigits = String(idSerialized)
-            .replace(/@.+$/, '')
-            .replace(/\D+/g, '');
-          if (idDigits.length >= 7) {
-            reactorPhone = idDigits;
-            reactorWaId = `${idDigits}@c.us`;
+          // @lid kimliklerini telefon sanma
+          if (!String(idSerialized).includes('@lid') && !String(senderId).includes('@lid')) {
+            const idDigits = this.normalizePhoneDigits(idSerialized);
+            if (idDigits) {
+              reactorPhone = idDigits;
+              reactorWaId = `${idDigits}@c.us`;
+            }
           }
         }
       }
@@ -956,10 +980,8 @@ class WhatsappManager {
             ) => Promise<Array<{ lid?: string; pn?: string }>>;
           }
         ).getContactLidAndPhone([senderId]);
-        const pnDigits = String(mapped?.[0]?.pn || '')
-          .replace(/@.+$/, '')
-          .replace(/\D+/g, '');
-        if (pnDigits.length >= 7) {
+        const pnDigits = this.normalizePhoneDigits(mapped?.[0]?.pn);
+        if (pnDigits) {
           reactorPhone = pnDigits;
           reactorWaId = `${pnDigits}@c.us`;
         }
@@ -968,11 +990,9 @@ class WhatsappManager {
       }
     }
 
-    if (!reactorPhone) {
-      const senderDigits = String(senderId)
-        .replace(/@.+$/, '')
-        .replace(/\D+/g, '');
-      if (senderDigits.length >= 7) reactorPhone = senderDigits;
+    if (!reactorPhone && !String(senderId).includes('@lid')) {
+      const senderDigits = this.normalizePhoneDigits(senderId);
+      if (senderDigits) reactorPhone = senderDigits;
     }
 
     return { reactorWaId, reactorName, reactorUsername, reactorPhone };
