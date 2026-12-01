@@ -224,6 +224,9 @@ export async function assignTicketByReaction(params: {
     return { ok: false as const, skipped: true as const, reason: 'ticket_not_found' as const };
   }
 
+  // NOT: SQL LIKE içinde "_" joker karakterdir. '%_' || id yanlışlıkla birden fazla
+  // talebi eşleyip ORDER BY team_notify_at DESC ile EN YENİ talebi seçiyordu;
+  // eski boş talebe 👍 konunca yeni talep işleniyor / eski açık kalıyordu.
   const ticketRes = await query<{
     id: string;
     ticket_number: string;
@@ -234,17 +237,17 @@ export async function assignTicketByReaction(params: {
   }>(
     `SELECT id, ticket_number, status, assignee_id, wa_message_id, source_group_id
      FROM tickets
-     WHERE team_notify_wa_message_id = ANY($1::text[])
-        OR EXISTS (
-             SELECT 1
-             FROM unnest($1::text[]) AS cand(id)
-             WHERE length(cand.id) >= 6
-               AND (
-                 team_notify_wa_message_id = cand.id
-                 OR team_notify_wa_message_id LIKE '%_' || cand.id
-               )
-           )
-     ORDER BY team_notify_at DESC NULLS LAST
+     WHERE team_notify_wa_message_id IS NOT NULL
+       AND (
+         team_notify_wa_message_id = ANY($1::text[])
+         OR regexp_replace(team_notify_wa_message_id, '^.*_', '') = ANY($1::text[])
+       )
+     ORDER BY
+       CASE
+         WHEN team_notify_wa_message_id = ANY($1::text[]) THEN 0
+         ELSE 1
+       END,
+       team_notify_at DESC NULLS LAST
      LIMIT 1`,
     [idCandidates],
   );

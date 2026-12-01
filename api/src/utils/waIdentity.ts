@@ -107,11 +107,26 @@ export function messageIdLookupCandidates(raw: string | null | undefined): strin
   if (serialized.startsWith('true_')) out.add(`false_${serialized.slice(5)}`);
   if (serialized.startsWith('false_')) out.add(`true_${serialized.slice(6)}`);
 
+  // Son segment (mesaj id). Kısa parçalar yanlış eşleşmesin.
   const parts = serialized.split('_');
   const bare = parts[parts.length - 1];
-  if (bare && bare.length >= 6) out.add(bare);
+  if (bare && bare.length >= 8) out.add(bare);
 
   return [...out];
+}
+
+/** Kayıtlı team_notify id'si tepki msg id adaylarıyla eşleşir mi? (unit test / debug) */
+export function teamNotifyMatchesReaction(
+  teamNotifyWaMessageId: string | null | undefined,
+  reactionWaMessageId: string | null | undefined,
+): boolean {
+  if (!teamNotifyWaMessageId || !reactionWaMessageId) return false;
+  const candidates = messageIdLookupCandidates(reactionWaMessageId);
+  if (candidates.includes(teamNotifyWaMessageId)) return true;
+  const bare = teamNotifyWaMessageId.includes('_')
+    ? teamNotifyWaMessageId.slice(teamNotifyWaMessageId.lastIndexOf('_') + 1)
+    : teamNotifyWaMessageId;
+  return bare.length >= 8 && candidates.includes(bare);
 }
 
 export function resolveReactorPhone(

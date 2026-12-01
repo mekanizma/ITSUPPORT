@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 import { phonesMatch, normalizeWaPhone } from './phone.js';
 import {
   compactIdentityKey,
+  messageIdLookupCandidates,
   namesMatch,
   normalizeWaUsername,
+  teamNotifyMatchesReaction,
   usernameMatchesIdentity,
 } from './waIdentity.js';
 
@@ -50,5 +52,22 @@ describe('username and name matching', () => {
       usernameMatchesIdentity('@bilal.m', ['bilal.m', 'someone else']),
       true,
     );
+  });
+});
+
+describe('reaction message id matching', () => {
+  it('true_/false_ varyantlarını ve bare id üretir', () => {
+    const c = messageIdLookupCandidates('true_120363@g.us_3EB0ABCDEF12');
+    assert.ok(c.includes('true_120363@g.us_3EB0ABCDEF12'));
+    assert.ok(c.includes('false_120363@g.us_3EB0ABCDEF12'));
+    assert.ok(c.includes('3EB0ABCDEF12'));
+  });
+
+  it('eski talebin notify id’si doğru tepkiyle eşleşir, yenisiyle karışmaz', () => {
+    const oldId = 'true_120363@g.us_3EB0OLDMSG001';
+    const newId = 'true_120363@g.us_3EB0NEWMSG002';
+    assert.equal(teamNotifyMatchesReaction(oldId, 'false_120363@g.us_3EB0OLDMSG001'), true);
+    assert.equal(teamNotifyMatchesReaction(oldId, newId), false);
+    assert.equal(teamNotifyMatchesReaction(newId, 'true_120363@g.us_3EB0OLDMSG001'), false);
   });
 });

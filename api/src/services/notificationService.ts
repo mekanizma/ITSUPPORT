@@ -424,21 +424,40 @@ export async function processTeamReminders() {
     });
 
     try {
-      await waFetch('/send-group-message', {
+      const sentMsg = (await waFetch('/send-group-message', {
         method: 'POST',
         body: JSON.stringify({
           groupId: ticket.team_group_id,
           text,
         }),
-      });
-      await query(
-        `UPDATE tickets
-         SET team_remind_sent_at = NOW(), updated_at = NOW()
-         WHERE id = $1`,
-        [ticket.id],
-      );
+      })) as { waMessageId?: string | null };
+
+      // Hatırlatma mesajına 👍 konunca eski talep bulunsun diye notify msg id'yi güncelle.
+      // (Eski SQL LIKE eşlemesi yeni talebi seçtiriyordu; id güncellemesi de şart.)
+      const remindMsgId = sentMsg.waMessageId?.trim() || null;
+      if (remindMsgId) {
+        await query(
+          `UPDATE tickets
+           SET team_notify_wa_message_id = $1,
+               team_remind_sent_at = NOW(),
+               updated_at = NOW()
+           WHERE id = $2
+             AND assignee_id IS NULL
+             AND status <> 'cozuldu'`,
+          [remindMsgId, ticket.id],
+        );
+      } else {
+        await query(
+          `UPDATE tickets
+           SET team_remind_sent_at = NOW(), updated_at = NOW()
+           WHERE id = $1`,
+          [ticket.id],
+        );
+      }
       sent += 1;
-      console.log(`[notify] WA hatırlatma gönderildi ${ticket.ticket_number}`);
+      console.log(
+        `[notify] WA hatırlatma gönderildi ${ticket.ticket_number} msg=${remindMsgId || '-'}`,
+      );
     } catch (err) {
       console.error(
         `[notify] WA hatırlatma başarısız ${ticket.ticket_number}:`,
