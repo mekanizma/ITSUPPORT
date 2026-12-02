@@ -251,6 +251,12 @@ export async function notifyAssigneesNoteAdded(params: {
   return { sent: result.ok ? emails.length : 0 };
 }
 
+/** Aynı failover sırasında spam olmasın diye kısa debounce. */
+let lastDisconnectEmailAt = 0;
+const DISCONNECT_EMAIL_COOLDOWN_MS = Number(
+  process.env.WA_DISCONNECT_EMAIL_COOLDOWN_MS ?? 10 * 60_000,
+);
+
 /** WhatsApp oturumu beklenmedik şekilde kopunca e-posta. */
 export async function notifyWhatsappDisconnected(params: {
   reason?: string | null;
@@ -259,6 +265,12 @@ export async function notifyWhatsappDisconnected(params: {
   if (!isEmailConfigured()) {
     console.warn('[mail] SMTP yok; WhatsApp kopma e-postası atlandı');
     return { sent: false as const };
+  }
+
+  const now = Date.now();
+  if (now - lastDisconnectEmailAt < DISCONNECT_EMAIL_COOLDOWN_MS) {
+    console.log('[mail] WhatsApp kopma e-postası debounce; atlandı');
+    return { sent: false as const, skipped: true as const };
   }
 
   const admins = await query<{ email: string }>(
@@ -290,6 +302,7 @@ export async function notifyWhatsappDisconnected(params: {
     html: mail.html,
   });
 
+  if (result.ok) lastDisconnectEmailAt = now;
   return { sent: Boolean(result.ok) };
 }
 
@@ -470,7 +483,8 @@ export async function processTeamReminders() {
 }
 
 export async function runNotificationJobs() {
-  const [stale, remind] = await Promise.all([
+  const { processWhatsappWatchdog } = await import('./whatsappWatchdogService.js');
+  const [stale, remind, waWatch] = await Promise.all([
     processStaleTicketEmails().catch((err) => {
       console.error('[notify] stale job:', (err as Error).message);
       return { checked: 0, sent: 0 };
@@ -479,6 +493,10 @@ export async function runNotificationJobs() {
       console.error('[notify] remind job:', (err as Error).message);
       return { checked: 0, sent: 0 };
     }),
+    processWhatsappWatchdog().catch((err) => {
+      console.error('[notify] wa-watchdog:', (err as Error).message);
+      return { ok: false as const, action: 'error' as const };
+    }),
   ]);
-  return { stale, remind };
+  return { stale, remind, waWatch };
 }

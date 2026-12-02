@@ -165,7 +165,9 @@ export function formatWhatsappDisconnectEmail(params: {
     `Neden / Reason: ${reason}`,
     `Panel: ${panel}/whatsapp`,
     '',
-    'Lütfen panelden yeniden bağlanın / Please reconnect from the panel.',
+    'Sistem otomatik yeniden bağlanmayı deniyor (IP/failover sonrası).',
+    'The system will try to reconnect automatically after IP/failover.',
+    'Gerekirse panelden Bağlan / If needed, use Connect in the panel.',
     '',
     'IT Destek / IT Support',
   ].join('\n');
@@ -177,7 +179,8 @@ export function formatWhatsappDisconnectEmail(params: {
       <strong>Telefon / Phone:</strong> ${escapeHtml(phone)}<br/>
       <strong>Neden / Reason:</strong> ${escapeHtml(reason)}
     </p>
-    <p>Lütfen panelden yeniden bağlanın / Please reconnect from the panel.</p>
+    <p>Sistem otomatik yeniden bağlanmayı deniyor (IP/failover sonrası).<br/>
+    The system will try to reconnect automatically after IP/failover.</p>
     <p><a href="${escapeHtml(`${panel}/whatsapp`)}">WhatsApp paneli / WhatsApp panel</a></p>
   `;
 

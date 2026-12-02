@@ -61,11 +61,18 @@ class WhatsappManager {
   private clientId = 'itdestek';
   private intentionalDisconnect = false;
   private reconnectAttempt = 0;
+  private backgroundReconnect = false;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private keepAliveTimer: ReturnType<typeof setInterval> | null = null;
-  private readonly keepAliveMs = Number(process.env.WHATSAPP_KEEPALIVE_MS ?? 240_000);
-  private readonly maxReconnectAttempts = Number(
-    process.env.WHATSAPP_RECONNECT_MAX ?? 8,
+  /** IP/failover sonrası daha hızlı fark et (varsayılan 90sn). */
+  private readonly keepAliveMs = Number(process.env.WHATSAPP_KEEPALIVE_MS ?? 90_000);
+  /** Hızlı deneme sayısı; bitince arka plan retry devam eder. */
+  private readonly burstReconnectMax = Number(
+    process.env.WHATSAPP_RECONNECT_MAX ?? 20,
+  );
+  /** Burst sonrası / ağ yokken deneme aralığı (varsayılan 2dk). */
+  private readonly backgroundReconnectMs = Number(
+    process.env.WHATSAPP_RECONNECT_BACKGROUND_MS ?? 120_000,
   );
 
   getState() {
@@ -79,6 +86,7 @@ class WhatsappManager {
       lastError: this.lastError,
       reachable: true,
       reconnectAttempt: this.reconnectAttempt,
+      backgroundReconnect: this.backgroundReconnect,
     };
   }
 
@@ -195,9 +203,22 @@ class WhatsappManager {
         const message = (err as Error).message || String(err);
         console.error('WhatsApp başlatma hatası:', message);
         this.lastError = message;
-        this.status = 'bagli_degil';
         this.starting = false;
         this.qrDataUrl = null;
+
+        // IP/failover / geçici ağ hatasında oturumu SİLME; yeniden dene.
+        if (
+          !clearSession &&
+          !this.intentionalDisconnect &&
+          this.hasSessionFiles()
+        ) {
+          this.status = 'baglaniyor';
+          await this.safeStatus('baglaniyor', null, true, `boot_error:${message}`);
+          this.scheduleReconnect(message);
+          return;
+        }
+
+        this.status = 'bagli_degil';
         await this.safeStatus('bagli_degil');
 
         if (!clearSession) {
@@ -363,6 +384,7 @@ class WhatsappManager {
       this.starting = false;
       this.lastError = null;
       this.reconnectAttempt = 0;
+      this.backgroundReconnect = false;
       this.clearReconnectTimer();
 
       let catchupUnverified = false;
@@ -450,6 +472,7 @@ class WhatsappManager {
     this.starting = false;
     this.lastError = null;
     this.reconnectAttempt = 0;
+    this.backgroundReconnect = false;
     await this.safeStatus('bagli_degil');
     return this.getState();
   }
@@ -459,6 +482,7 @@ class WhatsappManager {
     this.stopKeepAlive();
     this.clearReconnectTimer();
     this.reconnectAttempt = 0;
+    this.backgroundReconnect = false;
     await this.destroyClient();
     await this.killSessionChrome();
     await new Promise((r) => setTimeout(r, 1000));
@@ -475,36 +499,89 @@ class WhatsappManager {
     return this.connect({ force: true, clearSession: false });
   }
 
+  private async isNetworkLikelyOnline(): Promise<boolean> {
+    try {
+      const dns = await import('node:dns/promises');
+      await dns.lookup('web.whatsapp.com');
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Kopma / failover sonrası yeniden bağlan.
+   * Burst denemeler biterse vazgeçmez; arka planda (varsayılan 2dk) süresiz dener.
+   * Ağ yoksa denemeyi erteler, oturumu silmez.
+   */
   private scheduleReconnect(reason: string) {
     if (this.intentionalDisconnect) return;
     this.clearReconnectTimer();
 
-    if (this.reconnectAttempt >= this.maxReconnectAttempts) {
-      console.error(
-        `WhatsApp yeniden bağlanma denemeleri tükendi (${this.maxReconnectAttempts}). Manuel Bağlan gerekli.`,
-      );
+    const nextAttempt = this.reconnectAttempt + 1;
+    const enteringBackground =
+      nextAttempt > this.burstReconnectMax && !this.backgroundReconnect;
+
+    if (enteringBackground) {
+      this.backgroundReconnect = true;
       this.status = 'baglanti_koptu';
-      this.lastError = `Yeniden bağlanılamadı (${reason}). Panelden Bağlan'a basın.`;
-      void this.safeStatus('baglanti_koptu', null, true, `reconnect_exhausted:${reason}`);
-      return;
+      this.lastError =
+        `Otomatik yeniden bağlanma sürüyor (${reason}). IP değişimi / failover sonrası toparlanır.`;
+      console.warn(
+        `WhatsApp hızlı denemeler bitti (${this.burstReconnectMax}); arka plan retry aktif.`,
+      );
+      void this.safeStatus(
+        'baglanti_koptu',
+        null,
+        true,
+        `reconnect_background:${reason}`,
+      );
     }
 
-    const attempt = this.reconnectAttempt + 1;
-    this.reconnectAttempt = attempt;
-    const delayMs = Math.min(60_000, 2_000 * 2 ** (attempt - 1));
+    const delayMs = this.backgroundReconnect
+      ? this.backgroundReconnectMs
+      : Math.min(60_000, 2_000 * 2 ** Math.min(this.reconnectAttempt, 5));
+
     console.log(
-      `WhatsApp ${delayMs}ms sonra yeniden bağlanacak (deneme ${attempt}/${this.maxReconnectAttempts}, sebep: ${reason})`,
+      `WhatsApp ${delayMs}ms sonra yeniden bağlanacak (deneme ${nextAttempt}, background=${this.backgroundReconnect}, sebep: ${reason})`,
     );
 
     this.reconnectTimer = setTimeout(() => {
-      this.reconnectTimer = null;
-      if (this.intentionalDisconnect) return;
-      if (this.status === 'baglandi' || this.starting) return;
-      void this.connect({ force: true }).catch((err) => {
-        console.error('Yeniden bağlanma hatası:', (err as Error).message);
-        this.scheduleReconnect((err as Error).message || reason);
-      });
+      void this.runReconnectAttempt(reason);
     }, delayMs);
+  }
+
+  private async runReconnectAttempt(reason: string) {
+    this.reconnectTimer = null;
+    if (this.intentionalDisconnect) return;
+    if (this.status === 'baglandi' || this.starting) return;
+
+    if (!(await this.isNetworkLikelyOnline())) {
+      console.log('Ağ hazır değil (DNS); yeniden bağlanma ertelendi.');
+      this.backgroundReconnect = true;
+      this.reconnectTimer = setTimeout(() => {
+        void this.runReconnectAttempt(reason);
+      }, this.backgroundReconnectMs);
+      return;
+    }
+
+    this.reconnectAttempt += 1;
+    try {
+      await this.connect({ force: true });
+      // connect() this.status'u günceller; TS erken-return narrowing'i yanıltmasın.
+      const after = String((this as WhatsappManager).status);
+      if (
+        after !== 'baglandi' &&
+        after !== 'qr_bekleniyor' &&
+        !this.starting &&
+        !this.intentionalDisconnect
+      ) {
+        this.scheduleReconnect(reason);
+      }
+    } catch (err) {
+      console.error('Yeniden bağlanma hatası:', (err as Error).message);
+      this.scheduleReconnect((err as Error).message || reason);
+    }
   }
 
   private clearReconnectTimer() {
