@@ -39,19 +39,23 @@ export async function updateConnectionStatus(params: {
     ],
   );
 
-  // Kopma maili:
-  // - baglandi → baglaniyor / baglanti_koptu (ilk kopma / failover)
-  // - baglaniyor → baglanti_koptu (hızlı denemeler bitti, arka plan retry)
-  // baglaniyor → baglaniyor için tekrar mail yok.
+  // Kopma maili yalnızca gerçek düşüşlerde:
+  // reconnect / keepalive / watchdog / auth_failure / boot_error
+  // boot:session_resume / loading / authenticated → mail YOK (yanlış alarmdı).
   const prev = previous?.connection_status;
   const next = params.status;
+  const reason = String(params.reason || '').trim();
+  const isRealDropReason =
+    /^(reconnect:|keepalive|watchdog:|auth_failure|boot_error:|reconnect_background:)/i.test(
+      reason,
+    );
   const shouldEmail =
-    (prev === 'baglandi' &&
-      (next === 'baglanti_koptu' || next === 'baglaniyor')) ||
-    (prev === 'baglaniyor' && next === 'baglanti_koptu');
+    (prev === 'baglandi' && next === 'baglanti_koptu') ||
+    (prev === 'baglaniyor' && next === 'baglanti_koptu') ||
+    (prev === 'baglandi' && next === 'baglaniyor' && isRealDropReason);
   if (shouldEmail) {
     void notifyWhatsappDisconnected({
-      reason: params.reason,
+      reason: reason || 'bilinmiyor / unknown',
       connectedPhone:
         previous?.connected_phone || params.connectedPhone || null,
     }).catch((err) =>

@@ -335,11 +335,12 @@ class WhatsappManager {
 
     if (this.hasSessionFiles()) {
       this.status = 'baglaniyor';
-      await this.safeStatus('baglaniyor');
+      // reason: boot:* → kopma maili atılmaz (yalnızca oturum açılıyor)
+      await this.safeStatus('baglaniyor', null, undefined, 'boot:session_resume');
       console.log('Kayıtlı oturum ile bağlanılıyor…');
     } else {
       this.status = 'qr_bekleniyor';
-      await this.safeStatus('qr_bekleniyor');
+      await this.safeStatus('qr_bekleniyor', null, undefined, 'boot:qr');
       console.log('Yeni oturum: QR kod bekleniyor…');
     }
 
@@ -367,14 +368,19 @@ class WhatsappManager {
       this.status = 'baglaniyor';
       this.qrDataUrl = null;
       console.log('WhatsApp yükleniyor…', message || '');
-      void this.safeStatus('baglaniyor');
+      void this.safeStatus(
+        'baglaniyor',
+        null,
+        undefined,
+        `boot:loading:${message || ''}`.slice(0, 180),
+      );
     });
 
     client.on('authenticated', () => {
       this.status = 'baglaniyor';
       this.qrDataUrl = null;
       console.log('WhatsApp kimlik doğrulandı, oturum açılıyor…');
-      void this.safeStatus('baglaniyor');
+      void this.safeStatus('baglaniyor', null, undefined, 'boot:authenticated');
     });
 
     client.on('ready', async () => {
