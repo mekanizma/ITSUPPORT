@@ -252,6 +252,15 @@ export function WhatsappPage() {
               </div>
             )}
 
+            {settings?.last_status_reason && (
+              <div className="muted" style={{ marginTop: 12, fontSize: '0.85rem', wordBreak: 'break-word' }}>
+                {t('waLastReason')}: <code>{settings.last_status_reason}</code>
+                {settings.last_disconnect_at
+                  ? ` · ${formatDateTime(settings.last_disconnect_at, locale)}`
+                  : ''}
+              </div>
+            )}
+
             {(live?.sessionInvalid || status === 'bagli_degil') && live?.reachable !== false && (
               <div className="alert info" style={{ marginTop: 14 }}>
                 {t('waSessionInvalid')}

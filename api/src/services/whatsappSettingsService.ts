@@ -19,6 +19,7 @@ export async function updateConnectionStatus(params: {
     params.status === 'baglanti_koptu' || params.status === 'bagli_degil';
   const connected = params.status === 'baglandi';
 
+  const reasonText = String(params.reason || '').trim() || null;
   const { rows } = await query(
     `UPDATE whatsapp_settings SET
        connection_status = $1,
@@ -26,6 +27,7 @@ export async function updateConnectionStatus(params: {
        last_disconnect_at = CASE WHEN $3 THEN $5 ELSE last_disconnect_at END,
        last_connected_at = CASE WHEN $4 THEN $5 ELSE last_connected_at END,
        catchup_unverified = COALESCE($6, catchup_unverified),
+       last_status_reason = COALESCE($7, last_status_reason),
        updated_at = NOW()
      WHERE id = 1
      RETURNING *`,
@@ -36,6 +38,7 @@ export async function updateConnectionStatus(params: {
       connected,
       now,
       params.catchupUnverified ?? null,
+      reasonText,
     ],
   );
 
@@ -46,7 +49,7 @@ export async function updateConnectionStatus(params: {
   const next = params.status;
   const reason = String(params.reason || '').trim();
   const isRealDropReason =
-    /^(reconnect:|keepalive|watchdog:|auth_failure|boot_error:|reconnect_background:)/i.test(
+    /^(reconnect:|keepalive|watchdog:|auth_failure|boot_error:|reconnect_background:|change_state:)/i.test(
       reason,
     );
   const shouldEmail =

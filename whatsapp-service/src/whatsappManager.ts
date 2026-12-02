@@ -85,6 +85,7 @@ class WhatsappManager {
       sessionInvalid: this.status === 'bagli_degil' && !this.hasSessionFiles(),
       lastError: this.lastError,
       reachable: true,
+      starting: this.starting,
       reconnectAttempt: this.reconnectAttempt,
       backgroundReconnect: this.backgroundReconnect,
     };
@@ -417,6 +418,19 @@ class WhatsappManager {
       this.starting = false;
       this.lastError = 'Oturum geçersiz. Bağlan ile yeni QR okutun.';
       await this.safeStatus('baglanti_koptu', null, true, 'auth_failure');
+    });
+
+    // CONFLICT / UNPAIRED: başka tarayıcı oturumu veya eşleşme düşmesi
+    client.on('change_state', (state: string) => {
+      const s = String(state || '');
+      console.warn('WhatsApp change_state:', s);
+      this.lastError = `WA state: ${s}`;
+      if (!/^(CONFLICT|UNPAIRED|UNPAIRED_IDLE)$/i.test(s)) return;
+      if (this.intentionalDisconnect || this.status !== 'baglandi') return;
+      this.status = 'baglaniyor';
+      this.disconnectAt = Date.now();
+      void this.safeStatus('baglaniyor', null, true, `change_state:${s}`);
+      this.scheduleReconnect(`change_state:${s}`);
     });
 
     client.on('disconnected', async (reason: string) => {

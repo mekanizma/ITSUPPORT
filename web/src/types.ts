@@ -121,6 +121,7 @@ export interface WhatsappSettings {
   last_connected_at: string | null;
   catchup_unverified: boolean;
   last_notification_error: string | null;
+  last_status_reason?: string | null;
 }
 
 export const STATUS_LABELS: Record<TicketStatus, string> = {

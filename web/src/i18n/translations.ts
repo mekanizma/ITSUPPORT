@@ -313,6 +313,7 @@ export const translations = {
     waServiceDown:
       'WhatsApp servisine ulaşılamıyor. `npm run dev:whatsapp` çalışıyor mu kontrol edin.',
     waSessionInvalid: 'Oturum yok veya geçersiz. Yeniden QR okutmanız gerekir.',
+    waLastReason: 'Son durum nedeni',
     processing: 'İşleniyor…',
     connect: 'Bağlan',
     resetQr: 'Oturumu sıfırla + QR',
@@ -700,6 +701,7 @@ export const translations = {
     waServiceDown:
       'WhatsApp service is unreachable. Check whether `npm run dev:whatsapp` is running.',
     waSessionInvalid: 'No session or invalid session. You need to scan QR again.',
+    waLastReason: 'Last status reason',
     processing: 'Working…',
     connect: 'Connect',
     resetQr: 'Reset session + QR',

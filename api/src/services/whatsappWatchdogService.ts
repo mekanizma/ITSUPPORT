@@ -6,8 +6,13 @@ import {
 
 const HEAL_COOLDOWN_MS = Number(process.env.WA_WATCHDOG_HEAL_MS ?? 120_000);
 const FETCH_TIMEOUT_MS = Number(process.env.WA_WATCHDOG_TIMEOUT_MS ?? 12_000);
+/** Tek seferlik timeout ile yanlış kopma ilan etmemek için. */
+const UNREACHABLE_STREAK_BEFORE_MARK = Number(
+  process.env.WA_WATCHDOG_UNREACHABLE_STREAK ?? 2,
+);
 
 let lastHealAt = 0;
+let unreachableStreak = 0;
 
 function whatsappBaseUrl() {
   return (env.WHATSAPP_SERVICE_URL || 'http://127.0.0.1:3002').replace(/\/$/, '');
@@ -38,13 +43,12 @@ type LiveState = {
   connectedPhone?: string | null;
   starting?: boolean;
   backgroundReconnect?: boolean;
+  lastError?: string | null;
 };
 
 /**
- * Sessiz ölüm / IP failover sonrası toparlanma:
- * - WA servisine ulaşılamıyorsa ve DB hâlâ bağlıysa → kopma + mail
- * - Canlı durum kopuk ama oturum bekleniyorsa → /connect tetikle
- * - Canlı baglandi ama DB gerideyse → senkronize et
+ * Sessiz ölüm / IP failover sonrası toparlanma.
+ * Not: WA zaten reconnect ediyorsa force connect ile oturumu öldürmez.
  */
 export async function processWhatsappWatchdog() {
   const settings = await getWhatsappSettings();
@@ -64,20 +68,26 @@ export async function processWhatsappWatchdog() {
   }
 
   if (!reachable || !live) {
-    if (dbStatus === 'baglandi' || dbStatus === 'baglaniyor') {
+    unreachableStreak += 1;
+    if (
+      unreachableStreak >= UNREACHABLE_STREAK_BEFORE_MARK &&
+      (dbStatus === 'baglandi' || dbStatus === 'baglaniyor')
+    ) {
       await updateConnectionStatus({
         status: 'baglanti_koptu',
         catchupUnverified: true,
-        reason: 'watchdog:service_unreachable',
+        reason: `watchdog:service_unreachable_x${unreachableStreak}`,
       });
     }
     return { ok: false as const, action: 'marked_unreachable' as const };
   }
 
+  unreachableStreak = 0;
   const liveStatus = String(live.status || 'bagli_degil');
 
   if (liveStatus === 'baglandi') {
     if (dbStatus !== 'baglandi') {
+      // reason yok: son kopma nedenini (last_status_reason) ezme
       await updateConnectionStatus({
         status: 'baglandi',
         connectedPhone: live.connectedPhone ?? null,
@@ -88,8 +98,13 @@ export async function processWhatsappWatchdog() {
     return { ok: true as const, action: 'healthy' as const };
   }
 
-  // Admin bilinçli kesti / QR bekleniyor / zaten bağlanıyor → dokunma
-  if (liveStatus === 'qr_bekleniyor' || liveStatus === 'baglaniyor') {
+  // Zaten bağlanıyor / arka plan retry / QR → dokunma (force connect zarar verir)
+  if (
+    liveStatus === 'qr_bekleniyor' ||
+    liveStatus === 'baglaniyor' ||
+    live.starting ||
+    live.backgroundReconnect
+  ) {
     return { ok: true as const, action: 'in_progress' as const };
   }
   if (liveStatus === 'bagli_degil' && dbStatus === 'bagli_degil') {
@@ -120,7 +135,10 @@ export async function processWhatsappWatchdog() {
     await updateConnectionStatus({
       status: 'baglaniyor',
       catchupUnverified: true,
-      reason: `watchdog:heal:${liveStatus}`,
+      reason: `watchdog:heal:${liveStatus}${live.lastError ? `:${live.lastError}` : ''}`.slice(
+        0,
+        240,
+      ),
     });
   }
 
